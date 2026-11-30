@@ -269,11 +269,22 @@ const RailList = memo(function RailList({ live, focus, shown }: { live: { waitin
   const apply = (fn: (id: string) => void) => { ids.forEach(fn); clearPicked() }
   // closing or archiving deletes the worktrees a thread made: ask first when there are any
   const doRetire = (kind: Retiring['kind'], targets: string[]) => {
+    const pinned = targets.filter((id) => states[id]?.pinned) // closing unpins: undo pins them again
     targets.forEach((id) => (kind === 'close' ? close(id, true) : archive(id, true)))
     clearPicked()
     const n = targets.length === 1 ? (byId.get(targets[0])?.title ?? 'the thread') : `${targets.length} threads`
-    offerUndo(`${kind === 'close' ? 'Closed' : 'Archived'} ${n}`, () => targets.forEach((id) => (kind === 'close' ? close(id, false) : archive(id, false))))
+    offerUndo(`${kind === 'close' ? 'Closed' : 'Archived'} ${n}`, () => targets.forEach((id) => {
+      if (kind === 'archive') return archive(id, false)
+      close(id, false)
+      if (pinned.includes(id)) pin(id, true)
+    }))
   }
+  // you renamed a thread: its saved name, and any open tab of it, change now
+  const rename = (id: string, title: string) => void window.api.threadRename(id, title).then((t) => {
+    if (!t) { notice('The thread could not be renamed'); return }
+    setSessions((all) => all.map((x) => (x.sessionId === id ? { ...x, title: t } : x)))
+    refreshThreadList()
+  }).catch(() => notice('The thread could not be renamed'))
   const retire = async (kind: Retiring['kind'], targets: string[]) => {
     const titleOf = (id: string) => byId.get(id)?.title ?? id
     const per = await Promise.all(targets.map((id) => window.api.worktreeLinks(id).then((links) => links.map((l) => ({ thread: titleOf(id), repo: l.repo, branch: l.branch, path: l.path }))).catch(() => [])))
@@ -444,7 +455,7 @@ const RailList = memo(function RailList({ live, focus, shown }: { live: { waitin
           {archived > 0 && <button className="rail-more" onClick={() => setArchiveView(true)} data-testid="archive-view">Archived ({archived})</button>}
         </div>
       </>)}
-      {menu && <ThreadMenu ids={menu.ids} states={states} x={menu.x} y={menu.y} onClose={() => setMenu(null)} onDone={clearPicked} onRetire={(kind, targets) => void retire(kind, targets)} />}
+      {menu && <ThreadMenu ids={menu.ids} states={states} x={menu.x} y={menu.y} onClose={() => setMenu(null)} onDone={clearPicked} onRetire={(kind, targets) => void retire(kind, targets)} title={menu.ids.length === 1 ? byId.get(menu.ids[0])?.title : undefined} onRename={rename} />}
       {retiring && (
         <Confirm
           title={`${retiring.kind === 'close' ? 'Close' : 'Archive'} ${retiring.ids.length === 1 ? 'this thread' : `${retiring.ids.length} threads`} and delete ${retiring.trees.length === 1 ? 'its worktree' : `${retiring.trees.length} worktrees`}?`}

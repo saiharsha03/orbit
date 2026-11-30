@@ -613,3 +613,4 @@ kbd { font: 11px var(--mono); color: var(--faint); }
 /* spinners and blinking dots stop for people who ask for less motion */
 @media (prefers-reduced-motion: reduce) { .spin, .codicon-loading, .blink { animation: none; } }
 /* find in conversation: top right of the thread */
+.tpick.tname { padding-left: 8px; }

@@ -158,6 +158,7 @@ interface Window {
     chatBackground: (tabId: string, toolUseId?: string) => Promise<boolean>
     chatClose: (tabId: string) => Promise<void>
     chatSetBackground: (tabId: string, on: boolean) => Promise<void>
+    threadRename: (id: string, title: string) => Promise<string | null>
     worktreeLinks: (thread: string) => Promise<WorktreeLink[]>
     worktreeCleanup: (thread: string) => Promise<string[]>
     worktreeMove: (from: string, to: string) => Promise<number>

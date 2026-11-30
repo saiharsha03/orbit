@@ -1,4 +1,4 @@
-// Row menu for a session in the sidebar: pin, snooze, close, archive. Closes on an outside click or Escape.
+// Row menu for a session in the sidebar: rename, pin, snooze, close, archive. Closes on an outside click or Escape.
 import { useEffect, useRef, useState } from 'react'
 import { PRESETS, archive, clearSnooze, close, pin, presetTime, snooze, type ThreadMap } from './threads'
 import { flagActions } from './selection'
@@ -6,8 +6,9 @@ import { useEscape, useMenuKeys } from './ui'
 import { offerUndo } from './actions'
 
 // ids: the threads the menu acts on (one row, or the whole selection); onDone runs after an action;
-// onRetire: close or archive them (the list asks first when that would delete worktrees)
-type Props = { ids: string[]; states: ThreadMap; x: number; y: number; onClose: () => void; onDone: () => void; onRetire: (kind: 'close' | 'archive', ids: string[]) => void }
+// onRetire: close or archive them (the list asks first when that would delete worktrees); title / onRename: one thread's
+// name, which the menu can change
+type Props = { ids: string[]; states: ThreadMap; x: number; y: number; onClose: () => void; onDone: () => void; onRetire: (kind: 'close' | 'archive', ids: string[]) => void; title?: string; onRename?: (id: string, title: string) => void }
 
 // value for a datetime-local input: local time, no seconds
 const local = (t: number) => {
@@ -15,13 +16,15 @@ const local = (t: number) => {
   return d.toISOString().slice(0, 16)
 }
 
-export function ThreadMenu({ ids, states, x, y, onClose, onDone, onRetire }: Props) {
+export function ThreadMenu({ ids, states, x, y, onClose, onDone, onRetire, title, onRename }: Props) {
   const many = ids.length > 1
   const of = (label: string) => (many ? `${label} ${ids.length} threads` : label)
   const each = (fn: (id: string) => void) => ids.forEach(fn)
   const [snoozing, setSnoozing] = useState(false)
   const [picking, setPicking] = useState(false)
   const [when, setWhen] = useState(() => local(Date.now() + 3_600_000))
+  const [naming, setNaming] = useState<string | null>(null)
+  const renaming = naming !== null
   const ref = useRef<HTMLDivElement>(null)
   const [pos, setPos] = useState({ left: x, top: y })
 
@@ -29,7 +32,7 @@ export function ThreadMenu({ ids, states, x, y, onClose, onDone, onRetire }: Pro
   useEffect(() => {
     const r = ref.current?.getBoundingClientRect()
     if (r) setPos({ left: Math.max(4, Math.min(x, innerWidth - r.width - 4)), top: Math.max(4, Math.min(y, innerHeight - r.height - 4)) })
-  }, [x, y, snoozing, picking])
+  }, [x, y, snoozing, picking, renaming])
 
   const shut = useRef(onClose)
   shut.current = onClose
@@ -48,9 +51,21 @@ export function ThreadMenu({ ids, states, x, y, onClose, onDone, onRetire }: Pro
     const t = new Date(when).getTime()
     if (Number.isFinite(t)) { snoozeAll(t); onDone(); onClose() }
   }
+  const setName = () => {
+    const t = (naming ?? '').trim()
+    if (t && t !== title && onRename) onRename(ids[0], t)
+    onDone(); onClose()
+  }
 
   return (
     <div data-testid="thread-menu" className="tmenu" role="menu" ref={ref} style={pos} onKeyDown={keys} onClick={(e) => e.stopPropagation()} onContextMenu={(e) => e.preventDefault()}>
+      {!many && onRename && (naming === null
+        ? <button data-testid="threadmenu-rename" onClick={() => setNaming(title ?? '')}>Rename</button>
+        : <div className="tpick tname">
+            <input data-testid="threadmenu-rename-input" value={naming} autoFocus maxLength={80} aria-label="Thread name" onFocus={(e) => e.target.select()} onChange={(e) => setNaming(e.target.value)}
+              onKeyDown={(e) => { e.stopPropagation(); if (e.key === 'Enter') setName(); else if (e.key === 'Escape') onClose() }} />
+            <button data-testid="threadmenu-rename-save" onClick={setName}>Save</button>
+          </div>)}
       {flagActions(states, ids, 'pinned').map((a) => <button data-testid="threadmenu-button-1" key={a.label} onClick={act(() => each((id) => pin(id, a.on)))}>{of(a.label)}</button>)}
       <button data-testid="threadmenu-button-2" onClick={() => setSnoozing(!snoozing)}>{of('Snooze')}<span className="chev" style={{ transform: snoozing ? 'rotate(90deg)' : undefined }}>›</span></button>
       {snoozing && (

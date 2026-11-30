@@ -4,6 +4,19 @@ All notable changes to Orbit (called Hive until 2.0) are documented here. The fo
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [5.8.0] - 2026-11-30
+
+### Added
+
+- Rename a thread from its menu in the side bar: Rename opens a box with the current name, Enter or Save keeps the
+  new one. It is stored like /rename, so it survives a restart, and an open tab of the thread shows it at once.
+- Every thread is told to make its last message after its tool calls the whole answer, and to keep what it writes
+  before and between tool calls to one-line updates, which fold into the steps and thinking rows.
+
+### Changed
+
+- Closing a pinned thread unpins it, so it leaves Pinned. Undo pins it again.
+
 ## [5.7.1] - 2026-11-23
 
 ### Changed

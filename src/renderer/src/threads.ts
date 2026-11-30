@@ -139,7 +139,8 @@ export const setRetireHandler = (fn: ((id: string) => void) | null) => { onRetir
 
 // a watcher's thread is never closed or archived
 export const keepVisible = (id: string) => { const s = cache[id]; if (s?.closedAt || s?.archivedAt) patchThread(id, { closedAt: undefined, archivedAt: undefined }) }
-export const close = (id: string, on: boolean) => { patchThread(id, { closedAt: on ? Date.now() : undefined }); if (on) onRetire?.(id) }
+// closing a pinned thread unpins it: a closed thread leaves Pinned
+export const close = (id: string, on: boolean) => { patchThread(id, on ? { closedAt: Date.now(), pinned: undefined } : { closedAt: undefined }); if (on) onRetire?.(id) }
 export const archive = (id: string, on: boolean) => { patchThread(id, { archivedAt: on ? Date.now() : undefined }); if (on) onRetire?.(id) }
 // archive after its pull request merged or closed (Changes panel): the same place in the list, but the worktrees and
 // branches it made are kept

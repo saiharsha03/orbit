@@ -132,6 +132,7 @@ contextBridge.exposeInMainWorld('api', {
   chatBackground: (tabId: string, toolUseId?: string) => ipcRenderer.invoke('chat:background', tabId, toolUseId),
   chatClose: (tabId: string) => ipcRenderer.invoke('chat:close', tabId),
   chatSetBackground: (tabId: string, on: boolean) => ipcRenderer.invoke('chat:setBackground', tabId, on),
+  threadRename: (id: string, title: string) => ipcRenderer.invoke('thread:rename', id, title),
   worktreeLinks: (thread: string) => ipcRenderer.invoke('worktree:links', thread),
   worktreeCleanup: (thread: string) => ipcRenderer.invoke('worktree:cleanup', thread),
   worktreeMove: (from: string, to: string) => ipcRenderer.invoke('worktree:move', from, to),

@@ -11,7 +11,7 @@ import { homedir } from 'node:os'
 import { pathToFileURL } from 'node:url'
 import icon from '../../build/icon.png?asset'
 import trayIco from '../../build/icon.ico?asset'
-import { background, closeAll, closeTab, contextUsage, dequeue, interrupt, liveUsage, promote, PERMISSION_MODE, setThreadMode, THREAD_MODES, recycleThreads, rewindApply, rewindPreview, runInThread, sendMessage, sendNow, cancelSent, setBackground, startBackgroundThread, threadRecap, threadState, transcriptPath, type BackgroundThread, type Outgoing } from './chat'
+import { background, closeAll, closeTab, contextUsage, dequeue, interrupt, liveUsage, promote, PERMISSION_MODE, setThreadMode, THREAD_MODES, recycleThreads, renameSession, rewindApply, rewindPreview, runInThread, sendMessage, sendNow, cancelSent, setBackground, startBackgroundThread, threadRecap, threadState, transcriptPath, type BackgroundThread, type Outgoing } from './chat'
 import { busyTranscript, configureChat, liveQuery, resumeEverything, runningEverywhere, stopEverything, stoppedQueues, threadFacts, unreadOf, liveTabOf, liveThreads, messageThread, threadRowsForMachine, waitForThread, pauseTeam, resumeTeam, setWatcherStop, stopCodex, teamStates, threadTasks } from './chat'
 import { getTeam, listTeams, onTeamChange, readLog, readTeamFile } from './teams'
 import { cancelWakeup, initThreadWakeups, listWakeups, onWakeupsChanged, pauseWakeups, runWakeupNow, setWakeupsOff, tick as wakeupsTick, wakeupsPaused } from './threadWakeups'
@@ -630,6 +630,8 @@ handle('chat:close', (_e, tabId: string) => { killTerminal(String(tabId)); retur
 // the tab moved to the background or back on screen: switch its live session's permission mode
 handle('chat:setBackground', (e, tabId: string, on: boolean) => setBackground(tabId, !!on, e.sender))
 // worktrees a thread made through the worktree tool; Close / Archive deletes them (plain code, result notes back)
+// you renamed a thread from the sidebar menu
+handle('thread:rename', (_e, id: string, title: string) => renameSession(String(id), String(title)))
 handle('worktree:links', (_e, thread: string) => threadLinks(String(thread)))
 handle('worktree:cleanup', (_e, thread: string) => cleanupThread(String(thread)))
 handle('worktree:move', (_e, from: string, to: string) => moveThreadLinks(String(from), String(to)))

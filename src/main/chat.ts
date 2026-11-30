@@ -133,6 +133,7 @@ export const PERMISSION_MODE = 'bypassPermissions' as const
 
 const append = () => [
   `You are running inside ${appName()}, the user's desktop app for Claude Code.`,
+  `The text after the last tool call of a turn is the whole answer: what you found, what changed and what is next, complete on its own even if it repeats what you said earlier in the turn. Before and between tool calls write only one-line status updates: ${appName()} folds that text into collapsed thinking rows and step groups, where the user may never see it.`,
   'Keep this thread named after what the user is doing: once the task is clear (usually after your first reply), call mcp__orbit__rename_thread once with a short title (3 to 6 words). Name it once only: do not rename it later, even when the work moves on. Do not mention it.',
   'The user runs many threads at once and sometimes types into the wrong one. When a message clearly is not meant for this thread (it refers to work this thread never did or to another task), do not act on it: say so in one line, call mcp__orbit__list_threads to find the thread it belongs to, and offer to forward it there with mcp__orbit__message_thread (forward it at once only if the user already asked you to).',
   'To show the user an image, screenshot, HTML mockup, PDF or any file, call mcp__orbit__show_to_user with its absolute path.',
@@ -1544,6 +1545,23 @@ async function nameThread(tabId: string, cwd: string, web: WebContents): Promise
   tabTitles.set(tabId, t)
   setThreadTitle(tabId, t)
   if (!web.isDestroyed()) web.send('chat:event', tabId, { type: 'hive_title', title: t })
+}
+
+// You renamed a thread from the sidebar: stored like /rename in its transcript, and an open tab of it shows the name
+export async function renameSession(sessionId: string, title: string): Promise<string | null> {
+  const t = title.replace(/\s+/g, ' ').trim().slice(0, 80)
+  const info = t ? (await listSessions()).find((x) => x.id === sessionId) : undefined
+  if (!info) return null
+  await appendFile(info.path, JSON.stringify({ type: 'custom-title', customTitle: t, sessionId }) + '\n')
+  sessionTouched(info.path)
+  for (const [tabId, s] of live) {
+    if (s.sessionId !== sessionId) continue
+    tabTitles.set(tabId, t)
+    setThreadTitle(tabId, t)
+    named.add(tabId); saidBy.delete(tabId)
+    s.emit({ type: 'hive_title', title: t })
+  }
+  return t
 }
 
 export function sendMessage(tabId: string, cwd: string, resume: string | undefined, msg: Outgoing, web: WebContents): void {
