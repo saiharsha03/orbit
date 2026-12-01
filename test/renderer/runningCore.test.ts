@@ -81,3 +81,8 @@ test('a loop gets a band to the end of the strip', () => {
   const s = layoutStrip(ticksOf(rows, T0), T0)
   assert.equal(s.ticks[0].band, 1)
 })
+
+test('a stuck wake-up shows why instead of when', () => {
+  const [r] = scheduleRows({ wakeups: [{ id: 2, title: 'Door', wakeAt: new Date(T0 - 60 * MIN).toISOString(), prompt: 'p', everyMinutes: null, firedAt: null, error: 'retrying since 2026-12-01T09:00:00-05:00: window not ready' }], continues: [], threads: [], watchers: [] }, T0)
+  assert.match(r.rel, /retrying since .*window not ready/)
+})

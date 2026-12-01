@@ -87,7 +87,7 @@ import { APP_ID, NEXT, PRODUCT, WAKEUPS_OFF } from '../shared/edition'
 import { blocked, dataDir, TEST_MODE } from './testMode'
 import { handoffAt, handoffName } from '../shared/handoffCore'
 import { isAppPage, rosterOf, teamWindowSearch } from '../shared/teamSidebarCore'
-import { keyAction, phoneFolder, readyGate } from './windowCore'
+import { keyAction, phoneFolder, readyGate, watchPageLoads } from './windowCore'
 
 // test mode: Electron's own storage (search index, sessions cache, page storage) lives in the test data folder
 if (TEST_MODE) app.setPath('userData', join(dataDir(), 'userData'))
@@ -463,7 +463,7 @@ handle('quiet:set', (_e, q: unknown) => setQuietHours(q))
 handle('wakeups:list', () => ({
   paused: wakeupsPaused(),
   held: stoppedQueues(), // queues Stop everything holds
-  wakeups: listWakeups().map((r) => ({ id: r.id, sessionId: r.session_id, title: r.title, wakeAt: r.wake_at, prompt: r.prompt, everyMinutes: r.every_minutes, firedAt: r.fired_at })),
+  wakeups: listWakeups().map((r) => ({ id: r.id, sessionId: r.session_id, title: r.title, wakeAt: r.wake_at, prompt: r.prompt, everyMinutes: r.every_minutes, firedAt: r.fired_at, error: r.error })),
   continues: listContinues(),
 }))
 handle('wakeups:cancel', (_e, kind: string, id: string) => {
@@ -1323,9 +1323,12 @@ function createWindow(): void {
     else if (act === 'devtools') web.toggleDevTools()
     else { quitting = true; app.quit() } // Quit (the × only hides to the tray)
   })
-  // a page that loads again (a dev reload, a crash) is not ready for threads until it has reset
-  // only the page itself loading again counts: a frame or an embedded view loading inside it leaves the page as it is
-  web.on('did-start-navigation', (e: any, _url: string, inPlace: boolean, mainFrame: boolean) => { if ((e?.isMainFrame ?? mainFrame) && !(e?.isSameDocument ?? inPlace)) page.loading() })
+  // a page that loads again (a dev reload, a crash) is not ready for threads until it has reset. Only a navigation of
+  // the page itself that went through counts (did-navigate is the main frame's, once committed): not a frame or an
+  // embedded view inside it, and not one that never happened. A link clicked in a thread starts a navigation that
+  // will-navigate cancels (it opens in the browser); counting its start (did-start-navigation) left the page "not
+  // ready" for good while it worked as before, and wake-ups, watchers and Dependabot runs waited forever (2026-12-01).
+  watchPageLoads(web, page)
 
   // closing the window hides it to the tray (like Slack or Teams): threads, watchers and the phone link keep running.
   // Quit is in the tray menu. Test mode closes for real, so the tests can end the app.

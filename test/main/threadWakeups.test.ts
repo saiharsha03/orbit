@@ -65,6 +65,20 @@ test('a window not ready keeps it pending; a session that is gone fails it', asy
   expect(w.listWakeups()).toEqual([])
 })
 
+test('a wake-up that cannot be delivered says why on its row, from when; firing clears it', async () => {
+  w.addWakeup({ sessionId: 's1', title: 'T', at: new Date(T0), prompt: 'p', everyMinutes: 30 }) // repeating: stays listed after it fires
+  w.initThreadWakeups(async () => { throw new Error('window not ready') }, { auto: false })
+  await w.tick(T0 + min)
+  const first = w.listWakeups()[0].error
+  expect(first).toMatch(/^retrying since 2026-11-05T09:01:00.*: window not ready$/)
+  await w.tick(T0 + 2 * min)
+  expect(w.listWakeups()[0].error).toBe(first) // the same reason keeps its first time
+  expect(w.formatWakeups(w.listWakeups())).toContain('(retrying since')
+  w.initThreadWakeups(async () => {}, { auto: false })
+  expect(await w.tick(T0 + 3 * min)).toBe(1)
+  expect(w.listWakeups()[0].error).toBeNull()
+})
+
 test('bad input is refused', () => {
   expect(() => w.addWakeup({ sessionId: '', title: 'T', at: new Date(T0), prompt: 'p' })).toThrow(/no session/)
   expect(() => w.addWakeup({ sessionId: 's', title: 'T', at: new Date(NaN), prompt: 'p' })).toThrow(/invalid/)

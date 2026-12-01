@@ -1,7 +1,7 @@
 // the main window's keys, its ready gate and the phone's folder check
 import { test } from 'vitest'
 import assert from 'node:assert/strict'
-import { keyAction, phoneFolder, readyGate } from '../../src/main/windowCore'
+import { keyAction, phoneFolder, readyGate, watchPageLoads } from '../../src/main/windowCore'
 
 const k = (key: string, mods: { control?: boolean; shift?: boolean } = {}, type = 'keyDown') => ({ type, key, control: !!mods.control, shift: !!mods.shift })
 
@@ -27,6 +27,21 @@ test('the page is ready for threads only after its reset, and not again until th
   assert.equal(g.ready(), false)
   g.reset()
   assert.equal(g.ready(), true)
+})
+
+test('a link clicked in the page (a navigation that never commits) leaves it ready; a reload or a crash does not', async () => {
+  const { EventEmitter } = await import('node:events')
+  const web = new EventEmitter()
+  const g = readyGate()
+  watchPageLoads(web, g)
+  g.reset()
+  web.emit('did-start-navigation', {}, 'https://github.com/x/pull/1', false, true) // will-navigate then opens it in the browser
+  assert.equal(g.ready(), true)
+  web.emit('did-navigate', {}, 'file:///app/index.html')
+  assert.equal(g.ready(), false)
+  g.reset()
+  web.emit('render-process-gone', {}, { reason: 'crashed' })
+  assert.equal(g.ready(), false)
 })
 
 test('a phone starts a thread only in a folder it was offered', () => {

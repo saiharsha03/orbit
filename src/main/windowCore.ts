@@ -29,6 +29,13 @@ export function readyGate() {
   }
 }
 
+// what makes the page not ready: it navigated (committed; a navigation cancelled by will-navigate never commits) or
+// its renderer died. Not did-start-navigation, which also fires for a link that then opens in the browser.
+export function watchPageLoads(web: { on: (ev: any, f: () => void) => unknown }, gate: { loading: () => void }): void {
+  web.on('did-navigate', () => gate.loading())
+  web.on('render-process-gone', () => gate.loading())
+}
+
 // a phone may start a thread only in a folder the app offered it (the workspace root or a repo under it): that folder,
 // as the app spelled it, or null for anything else
 export function phoneFolder(folder: string, offered: string[], win = process.platform === 'win32'): string | null {

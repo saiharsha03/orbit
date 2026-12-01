@@ -4,6 +4,15 @@ All notable changes to Orbit (called Hive until 2.0) are documented here. The fo
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [6.0.1] - 2026-12-01
+
+### Fixed
+
+- Clicking a link in a thread (it opens in the browser) left the window marked as not ready until Orbit restarted, so
+  scheduled wake-ups, watcher runs and Dependabot reviews silently waited. Only a real reload or a crash counts now.
+- A wake-up that cannot be delivered says why and since when, in list_wakeups and on the Scheduled page, while Orbit
+  keeps retrying it; the note clears when it fires.
+
 ## [6.0.0] - 2026-12-01
 
 ### Added

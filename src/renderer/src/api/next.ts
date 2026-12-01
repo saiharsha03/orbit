@@ -66,7 +66,7 @@ export type ThreadStatusView = {
 export const statusView = (tabId: string, known?: { cwd?: string; sessionId?: string }) => call<ThreadStatusView>('chatStatusView', tabId, known)
 
 // ---- wake-ups and automatic continues (main: wakeups:list / wakeups:cancel / wakeups:changed) ----
-export type WakeRow = { id: number; sessionId: string; title: string; wakeAt: string; prompt: string; everyMinutes: number | null; firedAt: string | null }
+export type WakeRow = { id: number; sessionId: string; title: string; wakeAt: string; prompt: string; everyMinutes: number | null; firedAt: string | null; error?: string | null }
 export type ContinueRow = { key: string; tabId: string; title: string; at: number }
 export type Wakeups = { wakeups: WakeRow[]; continues: ContinueRow[]; paused?: boolean; held?: number }
 export const wakeupsList = () => call<Wakeups>('wakeupsList')

@@ -74,7 +74,7 @@ export type SchedRow = {
   tabId?: string; id?: string | number; recurring: boolean
 }
 export type SchedInput = {
-  wakeups: { id: number; title: string; wakeAt: string; prompt: string; everyMinutes: number | null; firedAt: string | null }[]
+  wakeups: { id: number; title: string; wakeAt: string; prompt: string; everyMinutes: number | null; firedAt: string | null; error?: string | null }[]
   continues: { key: string; tabId: string; title: string; at: number }[]
   threads: { tabId: string; title: string; crons: { id: string; schedule: string; recurring: boolean; prompt: string }[]; nextWake: number | null }[]
   watchers: { id: string; name: string; goal: string; enabled: boolean; nextRun: number | null; every: string }[]
@@ -123,7 +123,7 @@ export function scheduleRows(i: SchedInput, now: number): SchedRow[] {
     const at = Date.parse(w.wakeAt)
     if (!Number.isFinite(at)) continue
     rows.push({
-      key: `wake:${w.id}`, kind: 'WAKE-UP', at, every: null, rel: relWord(at, now), thread: w.title, what: clip(w.prompt),
+      key: `wake:${w.id}`, kind: 'WAKE-UP', at, every: null, rel: w.error ? clip(w.error, 80) : relWord(at, now), thread: w.title, what: clip(w.prompt),
       repeats: w.everyMinutes ? `every ${everyWord(w.everyMinutes * 60_000)}` : 'once', id: w.id, recurring: !!w.everyMinutes,
     })
   }

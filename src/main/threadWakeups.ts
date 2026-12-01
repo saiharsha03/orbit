@@ -111,6 +111,14 @@ function markFired(r: ThreadWakeup, now: number): void {
   })
 }
 const markFailed = (r: ThreadWakeup, error: string) => withDb((db) => db.prepare(`UPDATE thread_wakeups SET status = 'failed', error = ? WHERE id = ?`).run(error, r.id))
+// still pending but could not be delivered: why, and since when, on the row (list_wakeups and the Scheduled page show
+// it); kept while the reason stays the same, so the time is when it first got stuck. Firing clears it.
+export const RETRYING = 'retrying since '
+function markRetrying(r: ThreadWakeup, why: string, now: number): void {
+  if (r.error?.startsWith(RETRYING) && r.error.endsWith(`: ${why}`)) return
+  withDb((db) => db.prepare(`UPDATE thread_wakeups SET error = ? WHERE id = ? AND status = 'pending'`).run(`${RETRYING}${localIso(new Date(now))}: ${why}`, r.id))
+  tell()
+}
 
 // deliver: resumes or messages the thread; throws "No thread or session" when the session is gone (the row fails),
 // anything else (the window not ready yet) leaves it pending for the next check
@@ -164,7 +172,7 @@ export async function tick(now = Date.now()): Promise<number> {
         tell()
       } catch (e) {
         const m = (e as Error).message ?? String(e)
-        if (/No thread or session/.test(m)) { markFailed(r, m); tell() }
+        if (/No thread or session/.test(m)) { markFailed(r, m); tell() } else markRetrying(r, m, now)
       }
     }
   } catch { /* the table is busy: next check */ } finally {
@@ -182,5 +190,5 @@ export function initThreadWakeups(d: Deliver, opts: { auto?: boolean } = {}) {
 
 export function formatWakeups(rows: ThreadWakeup[]): string {
   if (!rows.length) return 'No pending wake-ups.'
-  return rows.map((r) => `#${r.id}  ${r.wake_at}${r.every_minutes ? `  every ${r.every_minutes} min` : ''}  ${r.prompt.split('\n')[0].slice(0, 120)}`).join('\n')
+  return rows.map((r) => `#${r.id}  ${r.wake_at}${r.every_minutes ? `  every ${r.every_minutes} min` : ''}  ${r.prompt.split('\n')[0].slice(0, 120)}${r.error ? `\n    (${r.error})` : ''}`).join('\n')
 }
