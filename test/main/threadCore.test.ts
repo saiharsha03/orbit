@@ -1,5 +1,5 @@
 // a live thread's process: when an ended team's thread closes, when an idle one may, its settings class, shared memory
-import { test } from 'vitest'
+import { expect, test } from 'vitest'
 import assert from 'node:assert/strict'
 import { busyWith, idleToClose, messageParts, retireStep, sharedMemoryDir, threadClass, type Activity } from '../../src/main/threadCore'
 
@@ -58,4 +58,19 @@ test('a message as it went in, for the message box', () => {
   assert.deepEqual(messageParts([{ type: 'image', source: { type: 'base64', media_type: 'image/png', data: 'AAA' } }, { type: 'text', text: 'look' }]),
     { text: 'look', images: [{ mediaType: 'image/png', data: 'AAA' }] })
   assert.deepEqual(messageParts(undefined), { text: '', images: [] })
+})
+
+test('a process that ends by itself: its last error lines are kept, and the thread says what stopped', async () => {
+  const { exitNote, keepTail, STDERR_KEEP } = await import('../../src/main/threadCore')
+  let t: string[] = []
+  for (let i = 0; i < 60; i++) t = keepTail(t, `line ${i}\r\n\n`)
+  expect(t).toHaveLength(STDERR_KEEP)
+  expect(t.at(-1)).toBe('line 59')
+  expect(keepTail([], 'x'.repeat(900))[0]).toHaveLength(500)
+  const n = exitNote({ agent: 'claude', error: 'Claude Code process exited with code 3221225477', stderr: ['boom'], tasks: ['API: Template AI'] })
+  expect(n).toMatch(/^Claude Code stopped unexpectedly: Claude Code process exited with code 3221225477\./)
+  expect(n).toContain('Background work that stopped with it: API: Template AI.')
+  expect(n).toContain('Its last error output:\nboom')
+  expect(exitNote({ agent: 'codex', stderr: [], tasks: [], midTurn: true })).toContain('The turn it was working on did not finish.')
+  expect(exitNote({ agent: 'gemini', stderr: [], tasks: [] })).toMatch(/^Gemini stopped unexpectedly \(its process ended without an error\)\.\nYour next message/)
 })

@@ -109,3 +109,22 @@ export function menuCommands(engine: MenuCommand[]): MenuCommand[] {
 // tools Orbit lets through when the engine asks it (canUseTool: auto mode can hand a call over) instead of answering
 // "no permission prompt": the Workflow tool, for every thread but a watcher's (read-only)
 export const permitWithoutPrompt = (tool: string, watcher: boolean): boolean => !watcher && tool === 'Workflow'
+
+// A thread's process ended without Orbit closing it (not idle, an account switch, a closed tab or a sign-in retry): the
+// line the thread shows. Before 6.0.2 this was silent, and its background work was gone without a word (2026-12-01).
+export const STDERR_KEEP = 40
+/** keep the last STDERR_KEEP lines of a process's error output (each line cut to 500 characters) */
+export function keepTail(tail: string[], chunk: string): string[] {
+  const lines = chunk.split(/\r?\n/).map((l) => l.trimEnd()).filter(Boolean).map((l) => l.slice(0, 500))
+  return [...tail, ...lines].slice(-STDERR_KEEP)
+}
+export function exitNote(o: { agent: string; error?: string; stderr: string[]; tasks: string[]; midTurn?: boolean }): string {
+  const who = o.agent === 'codex' ? 'Codex' : o.agent === 'gemini' ? 'Gemini' : 'Claude Code'
+  const parts = [`${who} stopped unexpectedly${o.error ? `: ${o.error}` : ' (its process ended without an error)'}.`]
+  if (o.midTurn) parts.push('The turn it was working on did not finish.')
+  if (o.tasks.length) parts.push(`Background work that stopped with it: ${o.tasks.join(', ')}.`)
+  const last = o.stderr.slice(-8)
+  if (last.length) parts.push(`Its last error output:\n${last.join('\n')}`)
+  parts.push('Your next message starts it again and resumes this conversation.')
+  return parts.join('\n')
+}

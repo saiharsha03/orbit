@@ -4,6 +4,20 @@ All notable changes to Orbit (called Hive until 2.0) are documented here. The fo
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [6.0.2] - 2026-12-01
+
+### Fixed
+
+- A thread whose Claude Code, Codex or Gemini process ends without Orbit closing it no longer goes quiet: the thread
+  says it stopped, with the error and the process's last error output, which background work stopped with it, and
+  whether a turn was cut off (only then is there a Try again). Each one is also logged to
+  `~/.orbit/hive/thread-exits.log`. Before, a crashed process took its background work down without a word.
+
+### Added
+
+- End-to-end tests: a Claude thread answers while a Gemini thread runs a long command (the app never stalls), and a
+  thread whose Claude process is killed says so and carries on with the next message.
+
 ## [6.0.1] - 2026-12-01
 
 ### Fixed

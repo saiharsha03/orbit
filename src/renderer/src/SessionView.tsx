@@ -431,14 +431,17 @@ const LIMIT = /You've hit your (.+?) limit\s*·\s*resets ([^.(]+?)\s*(?:\([^)]*\
 function ErrorCard({ text, tabId, onRetry }: { text: string; tabId: string; onRetry: () => void }) {
   const lim = LIMIT.exec(text)
   const url = /https:\/\/claude\.ai\/settings\/usage[^\s,)]*/.exec(text)?.[0] ?? 'https://claude.ai/settings/usage'
-  const title = lim ? `${lim[1][0].toUpperCase()}${lim[1].slice(1)} limit reached` : 'The turn failed'
+  // a thread process that ended by itself (chat.ts exitNote): named as such; Try again only when it cut a turn off
+  const exit = /^(Claude Code|Codex|Gemini) stopped unexpectedly/.exec(text)
+  const title = lim ? `${lim[1][0].toUpperCase()}${lim[1].slice(1)} limit reached` : exit ? `${exit[1]} stopped` : 'The turn failed'
+  const retry = !exit || /did not finish/.test(text)
   const body = lim ? `Turn on usage credits to keep working past your plan limit. Your plan usage resets ${lim[2].trim()}.` : text
   return (
     <div className="errcard" role="alert" data-testid="msg-error">
       <div className="errcard-h"><Icon name={lim ? 'dashboard' : 'error'} />{title}</div>
       <div className="errcard-b">{body}</div>
       <div className="errcard-a">
-        <button type="button" className="btn btn-quiet" onClick={onRetry} data-testid="error-retry">Try again</button>
+        {retry && <button type="button" className="btn btn-quiet" onClick={onRetry} data-testid="error-retry">Try again</button>}
         {lim && !/opus/i.test(lim[1]) && <button type="button" className="btn btn-quiet" onClick={() => void window.api.chatSetModel(tabId, 'opus').then(onRetry).catch(() => {})} title="This thread goes on Opus, and the turn is tried again" data-testid="error-opus">Switch to Opus</button>}
         {lim && <a className="btn btn-strong" href={url} target="_blank" rel="noreferrer" data-testid="error-usage"><Icon name="dashboard" />Open usage settings</a>}
       </div>

@@ -8,7 +8,7 @@ import { cliLine, cliOnlyCommand } from '../shared/cliCommandCore'
 import { execFile, type ChildProcess } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { appendFile, readFile, rm } from 'node:fs/promises'
-import { closeSync, fstatSync, openSync, readSync } from 'node:fs'
+import { closeSync, fstatSync, mkdirSync, openSync, readSync, renameSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { z } from 'zod'
@@ -19,7 +19,7 @@ import { agentModels, agentQuery } from './agentQuery'
 import { agentFor, forgetTab as forgetAgentTab, pendingModel, pickAgent, recordOf, startedOn } from './agentStore'
 import { bridgeFor } from './orbitBridge'
 import { agentLabel, isAgent, type AgentKind } from '../shared/agentCore'
-import { TEST_MODE } from './testMode'
+import { dataDir, TEST_MODE } from './testMode'
 import { ORGANIZE_ACTIONS, checkOrganize, localNow } from './organize'
 import { searchInSession, searchSessions, sessionMeta } from './search'
 import { formatChunks, formatSessions } from './searchCore'
@@ -36,7 +36,7 @@ import { modeFor, modeSwitch } from '../shared/modeCore'
 import { idleCloseMs, idleSweepMs, sessionFlags, threadDefaults } from './settings'
 import { advisorNow, boostForMessage, clearPicks, forgetTab, observe, picksOf, sessionOptions, userMemoryDir } from './liveStatus'
 import { dirsOption } from './threadDirs'
-import { busyWith, idleToClose, messageParts, permitWithoutPrompt, retireStep, sharedMemoryDir, threadClass, type Activity } from './threadCore'
+import { busyWith, exitNote, idleToClose, keepTail, messageParts, permitWithoutPrompt, retireStep, sharedMemoryDir, threadClass, type Activity } from './threadCore'
 import { readOnlyOptions } from './readOnly'
 import { isWatcherTab, isWatcherTranscript } from '../shared/readOnlyCore'
 import { createWatcher, deleteWatcher, formatWatchers, runWatcherNow, setWatcherEnabled, updateWatcher } from './watchers'
@@ -227,6 +227,18 @@ type Live = {
 // a message the window gets back: source you = typed in the window or on the phone; hive = a thread, a wake-up, a run
 export type Unsent = { uuid?: string; queueId?: string; text: string; images: { mediaType: string; data: string }[]; source: 'you' | 'hive' }
 const live = new Map<string, Live>()
+
+// every thread process that ended without Orbit closing it, one JSON line each (~/.orbit/hive/thread-exits.log; the
+// previous one is kept as .old once it passes 1 MB)
+export const exitLogFile = () => join(dataDir(), 'hive', 'thread-exits.log')
+function logExit(row: Record<string, unknown>): void {
+  const f = exitLogFile()
+  try {
+    mkdirSync(join(dataDir(), 'hive'), { recursive: true })
+    try { if (statSync(f).size > 1_000_000) renameSync(f, `${f}.old`) } catch { /* none yet */ }
+  } catch { /* logged next time */ }
+  void appendFile(f, JSON.stringify(row) + '\n').catch(() => {})
+}
 
 // threads whose process ended, so message_thread can resume them and wait_for_thread can still give their last reply.
 // tabOpen: the process ended on its own and its tab is still there (vs. the user closed the tab)
@@ -1243,6 +1255,8 @@ function start({ tabId, cwd, resume, web, background }: Start): Live {
   // Codex and Gemini threads: the same thread around another agent; a watcher run is always Claude
   const agent: AgentKind = watcher ? 'claude' : agentFor(tabId, resume)
   if (agent !== 'claude' && !userModes.has(tabId)) { userModes.set(tabId, 'default'); autoModes.add(tabId) }
+  // the process's last error output: said in the thread (and logged) if it ends without Orbit closing it
+  let stderrTail: string[] = []
   const q = agent !== 'claude' ? (() => {
     sessionOptions(tabId, send, { unattended: background || cls !== 'main', memoryDir, flags: sessionFlags() }) // the model and effort pickers' state
     const picked = picksOf(tabId)
@@ -1285,6 +1299,7 @@ function start({ tabId, cwd, resume, web, background }: Start): Live {
       // Claude's multiple-choice questions (AskUserQuestion) as a card in the thread and on the phone; giving the SDK a
       // permission handler is what makes the tool available. Any other tool reaching it is denied, as with no handler
       canUseTool,
+      stderr: (d: string) => { stderrTail = keepTail(stderrTail, d) },
       // hook events, Orbit-only plugin switches, the Stop hook that reports loops and effort; watcher threads read-only
       // unattended (background at start, a teammate, a watcher run): the output styles that hand the code to a human go off.
       // A thread in a repo or worktree under the workspace root shares the root's auto-memory folder
@@ -1325,7 +1340,7 @@ function start({ tabId, cwd, resume, web, background }: Start): Live {
   // a process that ends before its session starts, without an error, still has to say so (hive_error): the window
   // marks the message failed on hive_error or on a rejected chat:send, never on silence
   let inited = false
-  let errored = false
+  let errored: string | false = false
   void (async () => {
     try {
       for await (const m of q as AsyncIterable<SDKMessage>) {
@@ -1447,8 +1462,17 @@ ${s.lastReply}`, Date.now())
         }
       }
     } catch (e: any) {
-      if (!s.retiring) { errored = true; send({ type: 'hive_error', message: String(e?.message ?? e) }) } // closed on purpose: no error
+      if (!s.retiring) { errored = String(e?.message ?? e) || 'error' } // closed on purpose: no error
     } finally {
+      // ended without Orbit closing it: say why in the thread, with what stopped with it, and keep a log line
+      if (!s.retiring) {
+        const why = errored || undefined
+        if (!s.closedByApp && !s.authRetry && (errored || inited)) {
+          const tasks = activity(tabId, s).tasks
+          send({ type: 'hive_error', message: inited ? exitNote({ agent, error: why, stderr: stderrTail, tasks, midTurn: s.turns.isBusy() }) : why })
+          logExit({ at: new Date().toISOString(), tabId, sessionId: s.sessionId, title: titleOf(tabId), agent, error: why, tasks, stderr: stderrTail })
+        } else if (why) send({ type: 'hive_error', message: why })
+      }
       // only if this tab still points at this process: a reopened tab may already have a new one. A process closeTab
       // stopped is already out of live, but the window still shows it working until it hears hive_closed
       if (s.closedByApp && !live.has(tabId)) { if (!web.isDestroyed()) web.send('chat:event', tabId, { type: 'hive_closed' }) }
