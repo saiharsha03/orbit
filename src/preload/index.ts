@@ -144,6 +144,8 @@ contextBridge.exposeInMainWorld('api', {
   previewUrl: (path: string) => ipcRenderer.invoke('preview:url', path),
   chatMode: () => ipcRenderer.invoke('chat:mode'),
   chatSetMode: (tabId: string, mode: string) => ipcRenderer.invoke('chat:setMode', tabId, mode),
+  chatSetAgent: (tabId: string, sessionId: string | null, agent: string, model?: string) => ipcRenderer.invoke('chat:setAgent', tabId, sessionId, agent, model),
+  chatAgentOf: (tabId: string, sessionId?: string | null) => ipcRenderer.invoke('chat:agentOf', tabId, sessionId),
   chatContext: (tabId: string) => ipcRenderer.invoke('chat:context', tabId),
   watchersList: () => ipcRenderer.invoke('watchers:list'),
   watcherDetail: (id: string) => ipcRenderer.invoke('watchers:detail', id),

@@ -1,7 +1,7 @@
 // Live Claude sessions, one per open tab. Each tab keeps one Claude Code process running
 // (streaming input mode), so every message continues the same conversation and reuses the cache.
 import { authRetryDue, resultText } from '../shared/authRetryCore'
-import { createSdkMcpServer, query, tool, type Options, type PermissionMode, type Query, type SDKMessage, type SDKUserMessage } from '@anthropic-ai/claude-agent-sdk'
+import { createSdkMcpServer, query, tool, type CanUseTool, type Options, type PermissionMode, type Query, type SDKMessage, type SDKUserMessage } from '@anthropic-ai/claude-agent-sdk'
 import type { WebContents } from 'electron'
 import { typeInTerminal } from './terminal'
 import { cliLine, cliOnlyCommand } from '../shared/cliCommandCore'
@@ -15,6 +15,10 @@ import { z } from 'zod'
 import { runCodex, type CodexResult } from './codex'
 import { runGemini } from './gemini'
 import { claudeExecutable } from './engine'
+import { agentModels, agentQuery } from './agentQuery'
+import { agentFor, forgetTab as forgetAgentTab, pendingModel, pickAgent, recordOf, startedOn } from './agentStore'
+import { bridgeFor } from './orbitBridge'
+import { agentLabel, isAgent, type AgentKind } from '../shared/agentCore'
 import { TEST_MODE } from './testMode'
 import { ORGANIZE_ACTIONS, checkOrganize, localNow } from './organize'
 import { searchInSession, searchSessions, sessionMeta } from './search'
@@ -30,7 +34,7 @@ import { linkThread, moveThreadLinks } from './threadWorktrees'
 import { appName } from '../shared/appName'
 import { modeFor, modeSwitch } from '../shared/modeCore'
 import { idleCloseMs, idleSweepMs, sessionFlags, threadDefaults } from './settings'
-import { advisorNow, boostForMessage, forgetTab, observe, sessionOptions, userMemoryDir } from './liveStatus'
+import { advisorNow, boostForMessage, clearPicks, forgetTab, observe, picksOf, sessionOptions, userMemoryDir } from './liveStatus'
 import { dirsOption } from './threadDirs'
 import { busyWith, idleToClose, messageParts, permitWithoutPrompt, retireStep, sharedMemoryDir, threadClass, type Activity } from './threadCore'
 import { readOnlyOptions } from './readOnly'
@@ -163,6 +167,15 @@ const append = () => [
   'Watchers are scheduled background agents, each with its own memory folder and SQLite db; every run is a fresh thread: mcp__orbit__create_watcher, list_watchers, update_watcher, enable_watcher, disable_watcher, run_watcher_now and delete_watcher manage them.',
 ].join(' ')
 
+// what a Codex or Gemini thread is told about Orbit (Codex: its developer instructions; Gemini: ahead of its first
+// message): the same as Claude's appendix, with the tools named as the "orbit" MCP server it was given
+const agentIntro = (agent: AgentKind) => [
+  `You are ${agentLabel(agent)}, running as one thread inside ${appName()}, the user's desktop app for coding agents (Claude, Codex and Gemini threads side by side).`,
+  `${appName()}'s own tools come from the MCP server named "orbit"; below they are written mcp__orbit__<tool>, which is that server's <tool>.`,
+  'Commands and file changes may ask the user first: if one is denied, do not retry it; say what you needed and why.',
+  append().replace(/^You are running inside [^.]*\.\s*/, ''),
+].join(' ')
+
 // the tab's current title, sent with every message, for "in use by <thread>" in the dev stack
 const tabTitles = new Map<string, string>()
 const titleOf = (tabId: string) => tabTitles.get(tabId) ?? tabId
@@ -209,6 +222,7 @@ type Live = {
   retiring?: 'idle' | 'account' // Orbit closes the process on purpose and keeps the tab: the next message resumes the session
   recycle?: boolean // signed in to another account: close the process once nothing of it runs (account switch)
   memoryDir: string | null // the shared auto-memory folder it was given (null: Claude Code's own for its folder)
+  agent: AgentKind // who drives it: Claude through the SDK, or Codex / Gemini through agentQuery.ts
 }
 // a message the window gets back: source you = typed in the window or on the phone; hive = a thread, a wake-up, a run
 export type Unsent = { uuid?: string; queueId?: string; text: string; images: { mediaType: string; data: string }[]; source: 'you' | 'hive' }
@@ -274,6 +288,9 @@ const track = (s: Live, m: SDKUserMessage, source: Unsent['source'], queueId?: s
 }
 // the user's sends to one tab go in the order they were made (an ultrathink waits for its effort to be raised first)
 const sends = inOrder()
+// which agent a thread started by start_thread or add_teammate runs on
+const AGENT_ARG = z.enum(['claude', 'codex', 'gemini']).optional()
+  .describe('Which agent runs it (default claude). A Codex or Gemini thread asks the user on a card before each command, so it waits for them')
 // a watcher's schedule, for create_watcher and update_watcher
 const SCHEDULE = z.object({
   every: z.string().optional().describe('"adaptive" (default: follows the weekly usage limit), a fixed interval like "30m", "1h", "1d", or "off" (no sweeps: only the daily / weekly reports)'),
@@ -857,8 +874,8 @@ function start({ tabId, cwd, resume, web, background }: Start): Live {
       tool(
         'add_teammate',
         `Lead or Owner: add one more teammate (at most ${MAX_TEAMMATES}). Roles may repeat. The Owner passes team.`,
-        { name: z.string(), role: z.string(), task: z.string(), cwd: z.string().optional(), team: z.string().optional().describe('Team id; needed only by an Owner') },
-        async ({ name, role, task, cwd: dir, team: ref }) => {
+        { name: z.string(), role: z.string(), task: z.string(), cwd: z.string().optional(), team: z.string().optional().describe('Team id; needed only by an Owner'), agent: AGENT_ARG },
+        async ({ name, role, task, cwd: dir, team: ref, agent: who }) => {
           const team = actOn(ref)
           if (typeof team === 'string') return fail(team)
           if (team.lead.id !== me(team) && team.owner?.id !== me(team)) return fail('Only the Lead or the Owner can add teammates.')
@@ -867,7 +884,7 @@ function start({ tabId, cwd, resume, web, background }: Start): Live {
           const m: Member = { id: `team-${slug(name)}-${randomUUID().slice(0, 4)}`, name: name.trim(), role, cwd: dir || cwd, joinedAt: Date.now() }
           addMember(team, m)
           try {
-            startBackgroundThread({ tabId: m.id, cwd: m.cwd, title: `${team.name}: ${m.name}`, prompt: `${teamBrief(team, m, task)}\n\n${briefForRole(m.role)}`, from: { id: tabId, title: titleOf(tabId) } }, web)
+            startBackgroundThread({ tabId: m.id, cwd: m.cwd, title: `${team.name}: ${m.name}`, prompt: `${teamBrief(team, m, task)}\n\n${briefForRole(m.role)}`, from: { id: tabId, title: titleOf(tabId) }, ...(who ? { agent: who } : {}) }, web)
           } catch (e: any) { return fail(`add_teammate failed: ${e?.message ?? e}`) }
           appendLog(team, { at: Date.now(), from: me(team), fromName: nameOf(team, tabId), to: [], text: `${m.name} (${role}) joined` })
           return ok(`${m.name} joined (thread ${m.id}). Teammates who joined earlier see the newcomer in team_status.`)
@@ -1106,11 +1123,12 @@ function start({ tabId, cwd, resume, web, background }: Start): Live {
           title: z.string().describe('Short title for the sidebar'),
           prompt: z.string().describe('The task, self-contained'),
           cwd: z.string().optional().describe('Absolute working folder; defaults to this thread\'s folder'),
+          agent: AGENT_ARG,
         },
-        async ({ title, prompt, cwd: dir }) => {
+        async ({ title, prompt, cwd: dir, agent: who }) => {
           const id = `thread-${randomUUID().slice(0, 8)}`
           try {
-            startBackgroundThread({ tabId: id, cwd: dir || cwd, title, prompt, from: { id: tabId, title: titleOf(tabId) } }, web)
+            startBackgroundThread({ tabId: id, cwd: dir || cwd, title, prompt, from: { id: tabId, title: titleOf(tabId) }, ...(who ? { agent: who } : {}) }, web)
           } catch (e: any) {
             return fail(`start_thread failed: ${e?.message ?? e}`)
           }
@@ -1160,8 +1178,80 @@ function start({ tabId, cwd, resume, web, background }: Start): Live {
     ]),
   })
 
+  // the Allow / Deny card, plan approval and Claude's questions (also every Codex and Gemini ask: agentQuery.ts)
+  const canUseTool: CanUseTool = async (name, input, { signal, toolUseID }) => {
+    // a workflow (the Workflow tool) is the agent's own way of running work: Orbit never stands in its way, in auto
+    // mode either (the classifier may hand the call here); a watcher's stays under its read-only rules below
+    if (permitWithoutPrompt(name, watcher)) return { behavior: 'allow', updatedInput: input }
+    // the plan Claude made in plan mode: approve it into accept edits or manual, or keep planning with feedback
+    // (the thread's plan card, the phone); approving switches the thread's mode as the mode picker does
+    if (name === 'ExitPlanMode' && !watcher) {
+      const questions = planQuestions()
+      const why = 'Plan: ready for review'
+      s.waitingReason = why
+      send({ type: 'hive_ask', id: toolUseID, questions })
+      send({ type: 'hive_organize', action: 'waiting', reason: why })
+      notifyUser(`Plan ready: ${titleOf(tabId)}`, planText(input).replace(/[#*`>\s]+/g, ' ').trim().slice(0, 200) || PLAN_QUESTION, tabId)
+      const got = await waitForAnswer(tabId, toolUseID, questions, signal)
+      send({ type: 'hive_ask_done', id: toolUseID })
+      if (!openAsks(tabId).length) { if (s.waitingReason === why) s.waitingReason = undefined; send({ type: 'hive_organize', action: 'resolved' }) }
+      if (got.kind !== 'answers') return { behavior: 'deny', message: got.kind === 'chat' ? 'The user replied in the chat instead of approving the plan: read their next message.' : 'The plan approval was dismissed (the turn was stopped).' }
+      const d = planDecision(got.answers[PLAN_QUESTION] ?? '')
+      if (d.behavior === 'deny') return d
+      setThreadMode(tabId, d.mode, web)
+      return { behavior: 'allow', updatedInput: input, updatedPermissions: [{ type: 'setMode', mode: d.mode, destination: 'session' }] }
+    }
+    if (name !== 'AskUserQuestion') {
+      if (watcher) return { behavior: 'deny', message: 'This is an unattended watcher run: nobody is there to allow this.' }
+      if (allowedTools.get(tabId)?.has(name)) return { behavior: 'allow', updatedInput: input }
+      const ask: AskQuestion[] = [{ question: `Allow ${name}? ${toolSummary(name, input)}`, header: 'Permission', multiSelect: false, options: [
+        { label: 'Allow', description: 'Run it this once' },
+        { label: 'Allow for this thread', description: `Do not ask again for ${name} in this thread` },
+        { label: 'Deny', description: `${agentLabel(agent)} is told you said no` },
+      ] }]
+      const why = `Permission: ${name}`
+      s.waitingReason = why
+      send({ type: 'hive_ask', id: toolUseID, questions: ask })
+      send({ type: 'hive_organize', action: 'waiting', reason: why })
+      notifyUser(`Permission: ${titleOf(tabId)}`, ask[0].question, tabId)
+      const got = await waitForAnswer(tabId, toolUseID, ask, signal)
+      send({ type: 'hive_ask_done', id: toolUseID })
+      if (!openAsks(tabId).length) { if (s.waitingReason === why) s.waitingReason = undefined; send({ type: 'hive_organize', action: 'resolved' }) }
+      // the picked label, matched exactly (the answers are keyed by the question, which holds the command's own text)
+      const picked = got.kind === 'answers' ? Object.values(got.answers ?? {}).flat().map(String) : []
+      if (picked.includes('Allow for this thread')) { allowedTools.set(tabId, (allowedTools.get(tabId) ?? new Set()).add(name)); return { behavior: 'allow', updatedInput: input } }
+      if (picked.includes('Allow')) return { behavior: 'allow', updatedInput: input }
+      return { behavior: 'deny', message: got.kind === 'chat' ? 'The user replied in the chat instead of allowing this: read their next message.' : got.kind === 'answers' ? 'The user denied this.' : 'The permission request was dismissed (the turn was stopped).' }
+    }
+    if (watcher) return { behavior: 'deny', message: 'This is an unattended watcher run: nobody is there to answer. Decide yourself and note the open question in your findings.' }
+    const questions = parseQuestions(input)
+    if (!questions) return { behavior: 'deny', message: 'AskUserQuestion needs 1-4 questions, each with a question and labelled options' }
+    const reason = `Question: ${questions[0].question}`.slice(0, 200)
+    s.waitingReason = reason
+    send({ type: 'hive_ask', id: toolUseID, questions })
+    send({ type: 'hive_organize', action: 'waiting', reason })
+    notifyUser(`Question: ${titleOf(tabId)}`, questions[0].question, tabId)
+    const end = await waitForAnswer(tabId, toolUseID, questions, signal)
+    send({ type: 'hive_ask_done', id: toolUseID })
+    // still waiting while another question of this thread is open
+    if (!openAsks(tabId).length) { if (s.waitingReason?.startsWith('Question: ')) s.waitingReason = undefined; send({ type: 'hive_organize', action: 'resolved' }) }
+    if (end.kind === 'answers') return { behavior: 'allow', updatedInput: { ...input, answers: end.answers } }
+    return { behavior: 'deny', message: end.kind === 'chat' ? 'The user replied in the chat instead of picking an option: read their next message.' : 'The question was dismissed (the turn was stopped).' }
+  }
+
   const { push, stream } = inbox()
-  const q = query({
+  // Codex and Gemini threads: the same thread around another agent; a watcher run is always Claude
+  const agent: AgentKind = watcher ? 'claude' : agentFor(tabId, resume)
+  if (agent !== 'claude' && !userModes.has(tabId)) { userModes.set(tabId, 'default'); autoModes.add(tabId) }
+  const q = agent !== 'claude' ? (() => {
+    sessionOptions(tabId, send, { unattended: background || cls !== 'main', memoryDir, flags: sessionFlags() }) // the model and effort pickers' state
+    const picked = picksOf(tabId)
+    return agentQuery(stream(), {
+      agent, tabId, cwd, resume, model: picked.model ?? pendingModel(tabId) ?? recordOf(resume)?.model, effort: picked.effort ?? null,
+      mode: userModes.get(tabId)!, canUseTool, mcp: bridgeFor(orbit.instance as any).catch(() => null), intro: agentIntro(agent),
+      dirs: (dirsOption(tabId).additionalDirectories ?? []) as string[], transcriptPath,
+    })
+  })() : query({
     prompt: stream(),
     options: {
       cwd,
@@ -1194,64 +1284,7 @@ function start({ tabId, cwd, resume, web, background }: Start): Live {
       ...(({ extraArgs, ...d }) => ({ ...d, extraArgs: { 'replay-user-messages': null, ...(watcher ? {} : extraArgs) } }))(threadDefaults(cls)),
       // Claude's multiple-choice questions (AskUserQuestion) as a card in the thread and on the phone; giving the SDK a
       // permission handler is what makes the tool available. Any other tool reaching it is denied, as with no handler
-      canUseTool: async (name, input, { signal, toolUseID }) => {
-        // a workflow (the Workflow tool) is the agent's own way of running work: Orbit never stands in its way, in auto
-        // mode either (the classifier may hand the call here); a watcher's stays under its read-only rules below
-        if (permitWithoutPrompt(name, watcher)) return { behavior: 'allow', updatedInput: input }
-        // the plan Claude made in plan mode: approve it into accept edits or manual, or keep planning with feedback
-        // (the thread's plan card, the phone); approving switches the thread's mode as the mode picker does
-        if (name === 'ExitPlanMode' && !watcher) {
-          const questions = planQuestions()
-          const why = 'Plan: ready for review'
-          s.waitingReason = why
-          send({ type: 'hive_ask', id: toolUseID, questions })
-          send({ type: 'hive_organize', action: 'waiting', reason: why })
-          notifyUser(`Plan ready: ${titleOf(tabId)}`, planText(input).replace(/[#*`>\s]+/g, ' ').trim().slice(0, 200) || PLAN_QUESTION, tabId)
-          const got = await waitForAnswer(tabId, toolUseID, questions, signal)
-          send({ type: 'hive_ask_done', id: toolUseID })
-          if (!openAsks(tabId).length) { if (s.waitingReason === why) s.waitingReason = undefined; send({ type: 'hive_organize', action: 'resolved' }) }
-          if (got.kind !== 'answers') return { behavior: 'deny', message: got.kind === 'chat' ? 'The user replied in the chat instead of approving the plan: read their next message.' : 'The plan approval was dismissed (the turn was stopped).' }
-          const d = planDecision(got.answers[PLAN_QUESTION] ?? '')
-          if (d.behavior === 'deny') return d
-          setThreadMode(tabId, d.mode, web)
-          return { behavior: 'allow', updatedInput: input, updatedPermissions: [{ type: 'setMode', mode: d.mode, destination: 'session' }] }
-        }
-        if (name !== 'AskUserQuestion') {
-          if (watcher) return { behavior: 'deny', message: 'This is an unattended watcher run: nobody is there to allow this.' }
-          if (allowedTools.get(tabId)?.has(name)) return { behavior: 'allow', updatedInput: input }
-          const ask: AskQuestion[] = [{ question: `Allow ${name}? ${toolSummary(name, input)}`, header: 'Permission', multiSelect: false, options: [
-            { label: 'Allow', description: 'Run it this once' },
-            { label: 'Allow for this thread', description: `Do not ask again for ${name} in this thread` },
-            { label: 'Deny', description: 'Claude is told you said no' },
-          ] }]
-          const why = `Permission: ${name}`
-          s.waitingReason = why
-          send({ type: 'hive_ask', id: toolUseID, questions: ask })
-          send({ type: 'hive_organize', action: 'waiting', reason: why })
-          notifyUser(`Permission: ${titleOf(tabId)}`, ask[0].question, tabId)
-          const got = await waitForAnswer(tabId, toolUseID, ask, signal)
-          send({ type: 'hive_ask_done', id: toolUseID })
-          if (!openAsks(tabId).length) { if (s.waitingReason === why) s.waitingReason = undefined; send({ type: 'hive_organize', action: 'resolved' }) }
-          const picked = got.kind === 'answers' ? JSON.stringify(got.answers) : ''
-          if (picked.includes('Allow for this thread')) { allowedTools.set(tabId, (allowedTools.get(tabId) ?? new Set()).add(name)); return { behavior: 'allow', updatedInput: input } }
-          if (picked.includes('"Allow"') || /:\s*"Allow"/.test(picked)) return { behavior: 'allow', updatedInput: input }
-          return { behavior: 'deny', message: got.kind === 'chat' ? 'The user replied in the chat instead of allowing this: read their next message.' : got.kind === 'answers' ? 'The user denied this.' : 'The permission request was dismissed (the turn was stopped).' }
-        }
-        if (watcher) return { behavior: 'deny', message: 'This is an unattended watcher run: nobody is there to answer. Decide yourself and note the open question in your findings.' }
-        const questions = parseQuestions(input)
-        if (!questions) return { behavior: 'deny', message: 'AskUserQuestion needs 1-4 questions, each with a question and labelled options' }
-        const reason = `Question: ${questions[0].question}`.slice(0, 200)
-        s.waitingReason = reason
-        send({ type: 'hive_ask', id: toolUseID, questions })
-        send({ type: 'hive_organize', action: 'waiting', reason })
-        notifyUser(`Question: ${titleOf(tabId)}`, questions[0].question, tabId)
-        const end = await waitForAnswer(tabId, toolUseID, questions, signal)
-        send({ type: 'hive_ask_done', id: toolUseID })
-        // still waiting while another question of this thread is open
-        if (!openAsks(tabId).length) { if (s.waitingReason?.startsWith('Question: ')) s.waitingReason = undefined; send({ type: 'hive_organize', action: 'resolved' }) }
-        if (end.kind === 'answers') return { behavior: 'allow', updatedInput: { ...input, answers: end.answers } }
-        return { behavior: 'deny', message: end.kind === 'chat' ? 'The user replied in the chat instead of picking an option: read their next message.' : 'The question was dismissed (the turn was stopped).' }
-      },
+      canUseTool,
       // hook events, Orbit-only plugin switches, the Stop hook that reports loops and effort; watcher threads read-only
       // unattended (background at start, a teammate, a watcher run): the output styles that hand the code to a human go off.
       // A thread in a repo or worktree under the workspace root shares the root's auto-memory folder
@@ -1278,7 +1311,7 @@ function start({ tabId, cwd, resume, web, background }: Start): Live {
   s = {
     q, push: (m) => { s.waitingReason = undefined; push(m) }, sessionId: resume ?? null, turns, background, mode: null, modeChain: Promise.resolve(), startedAt: Date.now(), shellSince: null,
     cwd, lastReply: null, lastOk: null, onIdle: new Set(), emit: send, status: emptyStatus(),
-    watcher, outbox: new Map(), queuedFrom: new Map(), stopTasks: 0, lastActiveAt: Date.now(), memoryDir,
+    watcher, outbox: new Map(), queuedFrom: new Map(), stopTasks: 0, lastActiveAt: Date.now(), memoryDir, agent,
   }
   let lastText = '' // the turn's latest assistant text, in case its result carries none
   // this turn hit the plan's usage limit: set by a rejected rate-limit event (with its reset) or a rate_limit error
@@ -1303,6 +1336,8 @@ function start({ tabId, cwd, resume, web, background }: Start): Live {
           // a new thread started with Worktree on: its worktree was linked to the tab before the session had an id
           else if (!resume && s.sessionId !== tabId) void moveThreadLinks(tabId, s.sessionId!).catch(() => 0)
           noteSession(tabId, s.sessionId!, resumedFrom)
+          startedOn(tabId, s.sessionId!, agent)
+          send({ type: 'hive_agent', agent })
           pendingSession(tabId, s.sessionId!)
           send({ type: 'hive_session', sessionId: s.sessionId, path: transcriptPath(cwd, s.sessionId!) })
           // the mode the process really started in; a foreground/background move made before this point is applied now
@@ -1361,7 +1396,7 @@ function start({ tabId, cwd, resume, web, background }: Start): Live {
           }
           // idle compaction: a long conversation left alone is compacted before its prompt cache expires
           clearTimeout(s.idleTimer)
-          if (!watcher) s.idleTimer = setTimeout(() => void idleCompact(tabId, s, send), IDLE_COMPACT_MS)
+          if (!watcher && agent === 'claude') s.idleTimer = setTimeout(() => void idleCompact(tabId, s, send), IDLE_COMPACT_MS)
           // the recap: written in the background once the thread has sat idle a while (not after the idle compaction)
           clearTimeout(s.recapTimer)
           if (!s.compacting) s.recap = undefined
@@ -1397,7 +1432,8 @@ ${s.lastReply}`, Date.now())
           // then ends, so the message is in the conversation with no answer and nothing starts the next turn. When
           // the queue hands nothing over either, one short line asks for that answer. (Seen 2026-11-12: the thread
           // sat idle after Send now, with the stop reported as a failure.)
-          const nudge = s.sentNow && !lost && !s.turns.isBusy()
+          // (a Codex or Gemini thread answers a steered message in the same turn: no nudge)
+          const nudge = s.sentNow && !lost && !s.turns.isBusy() && s.agent === 'claude'
           s.sentNow = false; s.stopped = false; s.stopWhy = undefined
           if (nudge) { s.push(userMsg(SEND_NOW_NUDGE)); s.turns.markBusy(); send({ type: 'hive_nudged' }) }
           if (!s.turns.isBusy()) wake(s)
@@ -1467,10 +1503,13 @@ function syncMode(s: Live, send: (event: unknown) => void) {
 // switches at once; one with no process starts in it with its next message. It stays until another is picked.
 export const THREAD_MODES = ['bypassPermissions', 'auto', 'acceptEdits', 'default', 'plan'] as const
 const userModes = new Map<string, (typeof THREAD_MODES)[number]>()
+// modes Orbit set itself: a Codex or Gemini thread starts in Manual (every command asks); back on Claude it is dropped
+const autoModes = new Set<string>()
 export function setThreadMode(tabId: string, mode: string, web: WebContents): void {
   if (!(THREAD_MODES as readonly string[]).includes(mode)) throw new Error(`Unknown mode: ${mode}`)
   const want = mode as (typeof THREAD_MODES)[number]
   userModes.set(tabId, want)
+  autoModes.delete(tabId)
   const s = live.get(tabId)
   const send = (ev: unknown) => { if (!web.isDestroyed()) web.send('chat:event', tabId, ev) }
   if (!s || s.mode === null) { send({ type: 'hive_mode', mode: want }); return }
@@ -1688,7 +1727,7 @@ export function stopCodex(id: string): boolean {
 // foreground: opened as a normal tab (its usual permission mode), e.g. messages resent after a restart from a tab
 // user: the user wrote it (the phone): it goes through a paused team's hold like a message typed in the window;
 // uuid: the message's id (messages resent after a restart are seen under it)
-export type BackgroundThread = { tabId: string; cwd: string; title: string; prompt: string; from?: From; resume?: string; foreground?: boolean; user?: boolean; uuid?: string; images?: { mediaType: string; data: string }[] }
+export type BackgroundThread = { tabId: string; cwd: string; title: string; prompt: string; from?: From; resume?: string; foreground?: boolean; user?: boolean; uuid?: string; images?: { mediaType: string; data: string }[]; agent?: AgentKind }
 export function startBackgroundThread(t: BackgroundThread, web: WebContents): void {
   if (holdForRewind(t.tabId, t.resume, () => startBackgroundThread(t, web))) return
   if (live.has(t.tabId)) throw new Error(`Thread ${t.tabId} is already running`)
@@ -1699,6 +1738,7 @@ export function startBackgroundThread(t: BackgroundThread, web: WebContents): vo
   })
   tabTitles.set(t.tabId, t.title)
   setThreadTitle(t.tabId, t.title)
+  if (t.agent && t.agent !== 'claude' && !t.resume) pickAgent(t.tabId, null, t.agent)
   const s = start({ tabId: t.tabId, cwd: t.cwd, resume: t.resume, web, background: !t.foreground })
   live.set(t.tabId, s)
   gone.delete(t.tabId)
@@ -2086,6 +2126,7 @@ async function onSession<T>(tabId: string, cwd: string, sessionId: string, f: (q
 
 // the dry run: what would be put back
 export function rewindPreview(tabId: string, cwd: string, sessionId: string, uuid: string) {
+  if (agentOfTab(tabId, sessionId) !== 'claude') return Promise.reject(new Error(NO_REWIND))
   return onSession(tabId, cwd, sessionId, (q) => q.rewindFiles(uuid, { dryRun: true }))
 }
 
@@ -2094,7 +2135,10 @@ export function rewindPreview(tabId: string, cwd: string, sessionId: string, uui
 // then the conversation: the next message resumes the session as a fork ending just before that message. When fewer
 // files came back than listed, the conversation is left as it is and the result says what was not restored
 export type RewindResult = { ok: boolean; error?: string; partial?: { missing: string[]; skipped: number } }
+// Rewind puts files back from Claude Code's checkpoints, which only Claude's turns make
+const NO_REWIND = 'Rewind works on Claude threads: Codex and Gemini keep no file checkpoints Orbit can restore.'
 export async function rewindApply(tabId: string, cwd: string, sessionId: string, uuid: string, files: string[] | null): Promise<RewindResult> {
+  if (agentOfTab(tabId, sessionId) !== 'claude') return { ok: false, error: NO_REWIND }
   const p = await forkPointOfFile(transcriptPath(cwd, sessionId), uuid) // streamed: transcripts can be hundreds of MB
   if (!p.found) return { ok: false, error: "That message is not in this thread's transcript." }
   if (p.midTurn) return { ok: false, error: 'That message was steered into a running turn: rewind to the message that started the turn.' }
@@ -2141,6 +2185,40 @@ export async function rewindApply(tabId: string, cwd: string, sessionId: string,
 }
 
 // quitting: the app closes every thread at once, and their unsent messages are kept for the next start
+// ---- the thread's agent ----
+
+/** who drives the tab's thread now (live), or will at its next message */
+export const agentOfTab = (tabId: string, sessionId?: string | null): AgentKind => live.get(tabId)?.agent ?? agentFor(tabId, sessionId ?? findGone(tabId)?.sessionId)
+export { agentModels }
+
+/**
+ * Pick the agent for a thread: a new one starts on it; a thread with a conversation switches at its next message.
+ * A running process of another agent closes now (the tab and session stay), so the next message starts the new
+ * agent, which is handed the conversation so far (agentQuery.ts). Refused while a turn runs.
+ */
+export function setThreadAgent(tabId: string, sessionId: string | null, agent: string, model: string | undefined, web: WebContents): void {
+  if (!isAgent(agent)) throw new Error(`Unknown agent: ${agent}`)
+  const s = live.get(tabId)
+  const sid = s?.sessionId ?? sessionId ?? findGone(tabId)?.sessionId ?? null
+  const now = s?.agent ?? agentFor(tabId, sid)
+  const send = (ev: unknown) => { if (!web.isDestroyed()) web.send('chat:event', tabId, ev) }
+  if (now === agent) { send({ type: 'hive_agent', agent }); return }
+  if (s && (s.turns.isBusy() || openAsks(tabId).length)) throw new Error('Wait for the turn to end, or stop it, before switching the agent.')
+  // the switch ends the process: background work in it (a subagent, a shell, a scheduled job) would die with it
+  if (s && busyWith(activity(tabId, s)).length) throw new Error('Background work is still running in this thread: wait for it to finish, or stop it, before switching the agent.')
+  if (forks.has(tabId)) throw new Error('A rewind is waiting for your next message: send it (or undo the rewind) before switching the agent.')
+  pickAgent(tabId, sid, agent, model)
+  clearPicks(tabId, model)
+  // Manual is where a Codex or Gemini thread starts; a thread going back to Claude drops it unless it was picked
+  if (agent === 'claude' && autoModes.has(tabId)) { userModes.delete(tabId); autoModes.delete(tabId) }
+  if (agent !== 'claude' && !userModes.has(tabId)) { userModes.set(tabId, 'default'); autoModes.add(tabId) }
+  if (s) retire(s, 'idle')
+  send({ type: 'hive_agent', agent, switched: !!sid, from: now })
+  send({ type: 'hive_model', model: model ?? null })
+  send({ type: 'hive_effort', level: null })
+  send({ type: 'hive_mode', mode: userModes.get(tabId) ?? modeFor(s?.background ?? false, PERMISSION_MODE) })
+}
+
 export function closeTab(tabId: string, quitting = false): void {
   forks.delete(tabId) // a rewind not sent yet does not outlive the tab
   // a rewind in flight: its token goes, so it sets no fork for the closed tab; what waited for it is dropped
@@ -2150,6 +2228,8 @@ export function closeTab(tabId: string, quitting = false): void {
   codexRuns.delete(tabId)
   cancelAsks(tabId)
   forgetTab(tabId)
+  forgetAgentTab(tabId)
+  autoModes.delete(tabId)
   releaseThread(tabId)
   const s = live.get(tabId)
   if (s?.sessionId) gone.set(tabId, { tabId, sessionId: s.sessionId, cwd: s.cwd, title: titleOf(tabId), lastReply: s.lastReply, tabOpen: false })

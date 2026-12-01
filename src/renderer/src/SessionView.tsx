@@ -14,7 +14,7 @@ import { counts, FILE_TOOLS, toolHunks, type Hunk } from '../../shared/diffCore'
 import type { ClipOffer } from '../../shared/clipboardCore'
 import { clearOffer, textHash, useClipboardOn, useClipOffer } from './clipboardOffer'
 import { CopyButton, MdBody } from './MdBody'
-import { AdvisorPicker, ModelEffort, ModePicker, useNow } from './ThreadStatus'
+import { AgentPicker, AdvisorPicker, ModelEffort, ModePicker, useNow } from './ThreadStatus'
 import { contextWarn } from '../../shared/contextCore'
 import { cacheWord, useThreadMeters } from './meters'
 import { dismissGoal, useThreadStatus } from './statusStore'
@@ -41,7 +41,6 @@ import { untilText } from '../../shared/cronCore'
 import { RunningBar } from './RunningBar'
 import { needsNote } from './background'
 import { ComingBar } from './ComingBar'
-import { ThreadSide, useThreadSide } from './ThreadSide'
 import { AgentPanel, useOpenAgent } from './AgentPanel'
 import { modelLabel } from '../../shared/statusCore'
 import { threadPrs } from '../../shared/prLinkCore'
@@ -983,10 +982,6 @@ export function SessionView(p: Props) {
   }, [prUrls])
   const running =session.items.filter((i) => i.kind === 'tool' && i.status === 'running').at(-1)
   const stopGoal = async () => { if (session.busy) { p.onStop(); p.onSend('/goal clear', [], 'queue') } else p.onSend('/goal clear', []) }
-  // the bar at the right (goal, to-dos, running, recap): on unless it was put away, drawn only where the pane has room
-  const side = useThreadSide(session.id, session.items, showRecap ? recap!.text : '')
-  const [sideOn, setSideOn] = useState(() => getPref<boolean>('thread.side', true))
-  const flipSide = () => setSideOn((v) => { setPref('thread.side', !v); return !v })
   // a subagent clicked open takes the right side until it is closed
   const agentOpen = useOpenAgent(session.id)
   // the thread's state as one pill at the top right: what it waits for wins, then a failure, then work
@@ -997,13 +992,16 @@ export function SessionView(p: Props) {
       : session.busy && status.retry ? { k: 'wait', text: `Retrying ${status.retry.attempt}/${status.retry.max}` }
       : session.busy ? { k: 'work', text: 'Working' }
       : goal?.status === 'met' ? { k: 'done', text: 'Goal met' } : null
-  const model = modelLabel(status.model)
+  // a Codex or Gemini thread says who drives it beside the model ("Gemini · Gemini 4 Neon (High)")
+  const agentName = status.agent === 'codex' ? 'Codex' : status.agent === 'gemini' ? 'Gemini' : ''
+  const model = [agentName, modelLabel(status.model)].filter(Boolean).join(' · ')
+  const claude = !status.agent || status.agent === 'claude'
   const pinRows: [string, ReactNode][] = [
     ...pins.map((x, i): [string, ReactNode] => ['Pinned', <span key={i}>{x} <button className="pin-x" aria-label="Unpin" onClick={() => savePins(pins.filter((_, j) => j !== i))}>×</button></span>]),
   ]
 
   return (
-    <main className={`session${focused ? ' focused' : ''}${sideOn && side.any ? ' has-side' : ''}`} data-testid={`chat-${session.id}`}>
+    <main className={`session${focused ? ' focused' : ''}`} data-testid={`chat-${session.id}`}>
       <div className="session-main">
       <header className="phead">
         {/* what is coming up for the thread sits on the title's line, at the right */}
@@ -1045,10 +1043,9 @@ export function SessionView(p: Props) {
                 <Icon name={a.icon} />
               </button>
             ))}
-            <AdvisorPicker tabId={session.id} />
+            {claude && <AdvisorPicker tabId={session.id} />}
             <button type="button" className="btn pact pact-icon" aria-label="Move to the background" onClick={p.onRunInBackground} title="Move to the background: the thread keeps working off screen" data-testid="chat-run-background"><Icon name="layers" /></button>
             {p.onSplit && <button type="button" className="btn pact pact-icon" aria-label="Split" onClick={p.onSplit} title="Split: a new thread beside this one (Ctrl+\)" data-testid="chat-split"><Icon name="split-horizontal" /></button>}
-            {side.any && <button type="button" className="btn pact pact-icon pact-side" aria-label="Thread details" aria-pressed={sideOn} onClick={flipSide} title="Thread details: goal, to-dos, what runs and the recap, at the right" data-testid="chat-side"><Icon name="layout-sidebar-right" /></button>}
             <button type="button" className="btn pact pact-icon" aria-label="Export" aria-haspopup="dialog" aria-pressed={hp?.k === 'export'} onClick={(e) => openHp('export', e.currentTarget)} title="Export this conversation as Markdown" data-testid="chat-export"><Icon name="export" /></button>
             {/* each header icon opens its own small card right under it */}
             {hp && (
@@ -1180,8 +1177,9 @@ export function SessionView(p: Props) {
           </span>
         </div>
         <div className="crow">
+          <AgentPicker tabId={session.id} sessionId={session.sessionId ?? null} fresh={!session.sessionId && !session.items.length} busy={session.busy} />
           <ModelEffort tabId={session.id} ultra={ultra} />
-          <FastToggle tabId={session.id} />
+          {claude && <FastToggle tabId={session.id} />}
           <ModePicker tabId={session.id} mode={shownMode} error={session.modeError} />
           {!session.sessionId && !session.items.length && !session.busy && <NewThreadPlace tabId={session.id} cwd={session.cwd ?? ''} />}
           {ultra && <span className="pick ultra" data-testid="ultra-note">ultrathink: max effort for this turn</span>}
@@ -1199,9 +1197,7 @@ export function SessionView(p: Props) {
         </div>
       </div>
       </div>
-      {agentOpen
-        ? <AgentPanel key={agentOpen} tabId={session.id} taskId={agentOpen} busy={session.busy} items={session.items} onSend={p.onSend} />
-        : sideOn && side.any && <ThreadSide side={side} onStopGoal={() => void stopGoal()} onDismissGoal={() => dismissGoal(session.id)} />}
+      {agentOpen && <AgentPanel key={agentOpen} tabId={session.id} taskId={agentOpen} busy={session.busy} items={session.items} onSend={p.onSend} />}
     </main>
   )
 }

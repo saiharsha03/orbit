@@ -565,3 +565,17 @@ body.panel-drag { cursor: row-resize; user-select: none; }
 .app .tb-acct { padding-left: 4px; }
 @media (max-width: 900px) { .tb-use-g { display: none; } }
 @media (max-width: 760px) { .tb-use { display: none; } }
+
+/* a permission request (AskCard.tsx PermissionCard): the error card's shape, Allow as the one amber button */
+.permcard { border: 1px solid var(--rule2); background: var(--side); max-width: 720px; overflow: hidden; outline: 0; }
+.app .permcard { border-radius: 12px !important; }
+.permcard-h { display: flex; align-items: center; gap: 10px; padding: 10px 14px; font: 500 13.5px var(--sans); color: var(--hi); background: color-mix(in srgb, var(--hi) 5%, var(--side)); }
+.permcard-h .codicon { color: var(--amber-text); font-size: 15px; }
+.permcard.done .permcard-h .codicon { color: var(--dim); }
+.permcard-b { padding: 12px 14px 4px; }
+.permcard-b code { display: block; font: 12.5px/1.5 var(--mono); color: var(--ink); white-space: pre-wrap; overflow-wrap: anywhere; max-height: 180px; overflow: auto; }
+.permcard-a { display: flex; align-items: center; justify-content: flex-end; gap: 8px; padding: 10px 14px 12px; }
+.permcard-a .hint { margin-right: auto; font-size: 12px; color: var(--faint); }
+.permcard .perm-allow { background: var(--amber); color: var(--on-amber); font-weight: 600; }
+.permcard .perm-allow:hover { background: color-mix(in srgb, var(--amber) 88%, white); }
+.app .permcard .btn { border-radius: 8px !important; }

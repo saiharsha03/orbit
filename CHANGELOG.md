@@ -4,6 +4,34 @@ All notable changes to Orbit (called Hive until 2.0) are documented here. The fo
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [6.0.0] - 2026-12-01
+
+### Added
+
+- Any agent as a thread's main model: Claude, Codex or Gemini. The Agent picker under the message box starts a
+  thread on one of them (with a default for new threads) or switches a thread at its next message, and the new agent
+  is handed the conversation so far. Codex runs through `codex app-server`, Gemini through Antigravity's `agy acp`,
+  each on your own login; the model picker lists that agent's models.
+- Codex and Gemini threads ask before each command on an Allow / Deny card (desktop and phone); they start in Manual,
+  and Accept edits and Bypass work as for Claude. They have Orbit's own tools (to-dos, notes, wake-ups, threads,
+  teams, worktrees, Quarry) through a bridge, and resume after a restart.
+- Their turns are written into the thread's Claude Code transcript, so history, search and recaps cover them, and a
+  thread switched back to Claude knows what they did.
+- `start_thread` and `add_teammate` take an `agent` (claude, codex or gemini).
+
+### Changed
+
+- Permission requests show as a small card: who wants to do what, the command or file, then Deny, Always in this
+  thread and Allow (the one amber button), with the keys A, D and T.
+- The bar at the right of a thread (goal, to-dos, recap) is gone: the goal shows on the header and the recap in the
+  conversation, as in a narrow pane.
+- Rewind is refused on Codex and Gemini threads, with the reason. Switching the agent waits while background work runs
+  in the thread or a rewind is waiting for its message.
+
+### Fixed
+
+- A permission card answered Deny could be read as Allow when the command itself contained the word "Allow".
+
 ## [5.8.0] - 2026-11-30
 
 ### Added

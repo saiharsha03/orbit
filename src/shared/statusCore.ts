@@ -6,6 +6,7 @@ import { applyTask, type Task } from './taskCore'
 export type LoopJob = { id: string; schedule: string; recurring: boolean; prompt: string }
 
 export type ThreadStatus = {
+  agent?: 'claude' | 'codex' | 'gemini' // who drives the thread (hive_agent); undefined = not told yet (Claude)
   model?: string
   effort?: string | null // the level the session runs at (Stop hook, or what Orbit set)
   ultrathink?: boolean // max effort for this one turn
@@ -79,7 +80,9 @@ export function reduceStatus(st: ThreadStatus, ev: any, now: number): ThreadStat
       return model && model !== st.model ? { ...st, model } : st
     }
     case 'hive_model':
-      return { ...st, model: ev.model }
+      return { ...st, model: ev.model ?? undefined }
+    case 'hive_agent':
+      return ev.agent === 'claude' || ev.agent === 'codex' || ev.agent === 'gemini' ? { ...st, agent: ev.agent } : st
     case 'hive_advisor':
       return { ...st, advisor: typeof ev.model === 'string' && ev.model ? ev.model : null }
     case 'hive_fast':
@@ -120,7 +123,14 @@ export function reduceStatus(st: ThreadStatus, ev: any, now: number): ThreadStat
 export function modelLabel(id?: string | null): string {
   if (!id) return ''
   const m = id.match(/claude-([a-z]+)-(\d+)(?:-(\d{1,2}))?(?!\d)/)
-  return m ? `${m[1][0].toUpperCase()}${m[1].slice(1)} ${m[2]}${m[3] ? `.${m[3]}` : ''}` : id
+  if (m) return `${m[1][0].toUpperCase()}${m[1].slice(1)} ${m[2]}${m[3] ? `.${m[3]}` : ''}`
+  // Gemini threads' models (gemini-4-neon-high -> Gemini 4 Neon (High)) and Codex's (gpt-6.1-sol -> GPT-6.1 Sol)
+  const cap = (w: string) => (w === 'xhigh' ? 'XHigh' : w[0].toUpperCase() + w.slice(1))
+  const g = id.match(/^gemini-(\d+(?:\.\d+)?)-([a-z]+)(?:-(low|medium|high|xhigh))?$/)
+  if (g) return `Gemini ${g[1]} ${cap(g[2])}${g[3] ? ` (${cap(g[3])})` : ''}`
+  const o = id.match(/^gpt-(\d+(?:\.\d+)?)((?:-[a-z]+)*)$/)
+  if (o) return `GPT-${o[1]}${o[2].split('-').filter(Boolean).map((w) => ` ${cap(w)}`).join('')}`
+  return id
 }
 
 // the effort levels, lowest first: the one list for the thread's picker and the Settings default (settingsCore.ts)

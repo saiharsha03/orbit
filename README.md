@@ -82,7 +82,11 @@ On the first start Orbit copies Hive's data; it never moves or changes it.
   on its header. Changes shows the branch, the PR and its checks. Ship asks the thread to ship by your project's rules
   (Update PR when one is open); Merge has a confirm; Merge when ready is GitHub auto-merge; Fix failing checks, or
   Auto-fix to do it on its own; Auto-archive after the PR merges or closes.
-- **Other agents too.** Codex CLI, OpenCode or any command can run as a tab of its own (see Agent threads).
+- **Claude, Codex or Gemini as a thread's main agent.** The Agent picker under the message box starts a thread on
+  Claude, Codex (`codex app-server`) or Gemini (Antigravity's `agy acp`), or switches a thread at its next message;
+  the new agent gets the conversation so far. Codex and Gemini ask before each command on an Allow / Deny card and
+  have Orbit's own tools (see Main agent).
+- **Other agents too.** OpenCode or any other command can run as a terminal tab of its own (see Agent threads).
 - **Jira board.** Your tickets as a column per status; start a thread from a card. Read-only.
 - **Everything editable in the app.** One Settings tab covers repos, stacks, deploy targets, scripts, watchers, agents,
   appearance, and even the app's name and tagline.
@@ -219,6 +223,28 @@ and the MCP servers it started, to free memory; the tab and its session stay, an
 thread with anything still going (a turn, background work, a Codex run, a loop or scheduled wake-up, an open
 question, a queued message, a rewind) is never closed. Threads that work in a repo or worktree under the workspace
 root share the root's Claude Code auto-memory folder, so they all see the same memory.
+
+### Main agent: Claude, Codex or Gemini
+
+Every thread has a main agent, picked with **Agent** under the message box (its *Default for new threads* group sets
+the one new threads start on). Claude runs through the Claude Agent SDK as always. Codex runs through
+`codex app-server` on your Codex login, Gemini through Antigravity's `agy acp` on your Google login; install and sign
+in to each CLI once.
+
+- **Allow / Deny.** A Codex or Gemini thread starts in Manual: every command, and every file change outside what the
+  mode allows, waits on a card in the thread ("Gemini wants to run a command", the command, Deny, Always in this
+  thread, Allow; keys A, D, T). The phone gets the same card. Accept edits lets file changes through; Bypass lets
+  everything through. Claude's own permission requests use the same card.
+- **Switching.** Pick another agent in a thread that has a conversation and the next message goes to it, with the
+  conversation so far as text (about 16k tokens: the first request and the latest turns). Back on Claude, Claude reads
+  the whole thread, Codex's and Gemini's turns included, since they are written into the same transcript. Not while a
+  turn runs.
+- **What works.** Chat, streaming, Stop, queued messages, the cards, the phone, resume after a restart, worktrees,
+  history and search, recaps, and Orbit's own tools (to-dos, notes, wake-ups, threads, teams, worktrees, Quarry) through
+  a small bridge each thread gets. `start_thread` and `add_teammate` take an `agent`.
+- **What is Claude's only.** Rewind (it uses Claude Code's file checkpoints), your CLAUDE.md, skills, hooks and
+  plugins (Codex reads AGENTS.md, Antigravity its own rules), plan approval cards, the advisor, fast mode, idle
+  compaction (the others compact by themselves), the usage meters, watcher runs.
 
 ### Agent threads
 

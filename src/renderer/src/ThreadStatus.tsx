@@ -198,8 +198,12 @@ export function ModelEffort({ tabId, ultra }: { tabId: string; ultra: boolean })
     if (now.model !== seen.model || now.effort !== seen.effort) { setSeen(now); setPref('default.seen', now) }
   }, [st.model, st.effort])
   const [allModels, setModels] = useState<{ value: string; displayName: string }[] | null>(null)
+  // another agent's list is another list: asked again when the thread changes agent
+  const agent = st.agent ?? 'claude'
+  const claude = agent === 'claude'
+  useEffect(() => { setModels(null) }, [agent])
   // the lists show the newest model of each class; the thread's own model stays listed whatever its age
-  const models = allModels && latestPerClass(allModels, st.model ?? '')
+  const models = allModels && (claude ? latestPerClass(allModels, st.model ?? '') : allModels)
   const [open, setOpen] = useState<'model' | 'effort' | null>(null)
   const [err, setErr] = useState('')
   const mref = useRef<HTMLButtonElement>(null)
@@ -229,8 +233,8 @@ export function ModelEffort({ tabId, ultra }: { tabId: string; ultra: boolean })
   // the focus goes back to the one button, unless you are typing in the message box
   const fold = () => { folded.current = !(document.activeElement instanceof HTMLTextAreaElement); setOpen(null); setMore(false) }
   useEscape(fold, more && !open)
-  const modelText = st.model ? modelLabel(st.model) : dfl.model ? `${nameOf(dfl.model)} (default)` : seen.model ? `${modelLabel(seen.model)} (default)` : 'default'
-  const effortText = thinking ? 'max, ultrathink' : st.effort ?? (dfl.own.effort ? `${dfl.own.effort} (default)` : seen.effort ? `${seen.effort} (default)` : 'medium (default)')
+  const modelText = st.model ? modelLabel(st.model) : !claude ? 'its default' : dfl.model ? `${nameOf(dfl.model)} (default)` : seen.model ? `${modelLabel(seen.model)} (default)` : 'default'
+  const effortText = thinking ? 'max, ultrathink' : st.effort ?? (!claude ? 'its default' : dfl.own.effort ? `${dfl.own.effort} (default)` : seen.effort ? `${seen.effort} (default)` : 'medium (default)')
   // Alt+P in this thread's message box: the pickers open and the model list with them (once its button is on screen)
   const [wantModels, setWantModels] = useState(false)
   useEffect(() => {
@@ -245,7 +249,7 @@ export function ModelEffort({ tabId, ultra }: { tabId: string; ultra: boolean })
     <>
       <button className={thinking ? 'pick ultra' : 'pick'} autoFocus={folded.current} onClick={() => setMore(true)} aria-expanded={false}
         title={`Model ${modelText}, effort ${effortText}: click to change them`} data-testid="model-summary">
-        {modelText === 'default' ? 'default model' : short(modelText)}, {short(effortText)}
+        {modelText === 'default' ? 'default model' : short(modelText)}{agent === 'gemini' ? '' : `, ${short(effortText)}`}
       </button>
       {failed}
     </>
@@ -255,15 +259,15 @@ export function ModelEffort({ tabId, ultra }: { tabId: string; ultra: boolean })
       <button ref={mref} className="pick" autoFocus onClick={openModels} title={err || 'Model for this thread'} aria-haspopup="listbox" data-testid="model-picker">
         <i>Model</i>{modelText}
       </button>
-      <button ref={eref} className={thinking ? 'pick ultra' : 'pick'} onClick={() => setOpen(open === 'effort' ? null : 'effort')} title={thinking ? 'ultrathink: max effort for this turn' : 'Effort for this thread'} aria-haspopup="listbox" data-testid="effort-picker">
+      {agent !== 'gemini' && <button ref={eref} className={thinking ? 'pick ultra' : 'pick'} onClick={() => setOpen(open === 'effort' ? null : 'effort')} title={thinking ? 'ultrathink: max effort for this turn' : 'Effort for this thread'} aria-haspopup="listbox" data-testid="effort-picker">
         <i>Effort</i>{effortText}
-      </button>
+      </button>}
       <button className="pick pick-done" onClick={fold} title="Fold the model and effort back into one (Esc)" data-testid="model-collapse">Done</button>
       {failed}
       {open === 'model' && (
         <PickList anchor={anchorOf(mref.current)} isOn={(v) => (v.startsWith(DEFAULT_PICK) ? v.slice(DEFAULT_PICK.length) === dfl.own.model : isAdvisorValue(v) ? v === advisorOn : v === st.model)} loading={!models && !loadErr} testid="model-list" onClose={() => setOpen(null)}
           items={[...(st.model && models && !models.some((m) => m.value === st.model) ? [{ value: st.model, label: modelLabel(st.model) }] : []), ...(models ?? []).map((m) => ({ value: m.value, label: m.displayName })),
-            ...(models ?? []).filter((m) => m.value !== 'default').map((m) => ({ value: DEFAULT_PICK + m.value, label: m.displayName, group: 'Default for new threads' }))]}
+            ...(claude ? (models ?? []).filter((m) => m.value !== 'default').map((m) => ({ value: DEFAULT_PICK + m.value, label: m.displayName, group: 'Default for new threads' })) : [])]}
           onPick={(v) => { if (v.startsWith(DEFAULT_PICK)) { setErr(''); void saveDefault({ model: v.slice(DEFAULT_PICK.length) }).catch((x) => setErr(String(x?.message ?? x))); return } if (isAdvisorValue(v)) { pickAdvisor(v); return } const was = st.model; setErr(''); setPicked(tabId, { model: v }); window.api.chatSetModel(tabId, v).catch((x) => { setPicked(tabId, { model: was ?? undefined }); setErr(String(x?.message ?? x)) }) }} />
       )}
       {open === 'effort' && (
@@ -317,6 +321,51 @@ export function AdvisorPicker({ tabId }: { tabId: string }) {
       {open && (
         <PickList anchor={anchorOf(ref.current)} isOn={(v) => v === advisorChecked(st, dflt)} loading={!models && !loadErr} testid="advisor-list" onClose={() => setOpen(false)}
           items={models ? advisorItems(models, dflt, modelLabel, thread) : []}
+          onPick={pick} />
+      )}
+    </>
+  )
+}
+
+// the thread's agent: Claude (Claude Code), Codex (codex app-server) or Gemini (Antigravity's agy acp). A new thread
+// starts on the one picked (the default for new threads is remembered); a thread with a conversation switches at its
+// next message, and the new agent is handed the conversation so far. Not while a turn runs.
+const AGENT_ROWS: { value: 'claude' | 'codex' | 'gemini'; label: string; note: string }[] = [
+  { value: 'claude', label: 'Claude', note: 'Claude Code, with your skills, hooks and CLAUDE.md' },
+  { value: 'codex', label: 'Codex', note: 'OpenAI Codex on your Codex login; commands ask first' },
+  { value: 'gemini', label: 'Gemini', note: 'Google Antigravity on your Google login; commands ask first' },
+]
+const AGENT_DEFAULT = 'agent:'
+export function AgentPicker({ tabId, sessionId, fresh, busy }: { tabId: string; sessionId: string | null; fresh: boolean; busy: boolean }) {
+  const st = useThreadStatus(tabId)
+  const [known, setKnown] = useState<string | null>(null)
+  const [open, setOpen] = useState(false)
+  const [err, setErr] = useState('')
+  const [dflt, setDflt] = useState(() => getPref<string>('default.agent', 'claude'))
+  const ref = useRef<HTMLButtonElement>(null)
+  // a thread reopened from history says its agent before its process starts
+  useEffect(() => { if (!st.agent) void window.api.chatAgentOf(tabId, sessionId).then(setKnown).catch(() => {}) }, [tabId, sessionId, st.agent])
+  // a new thread starts on the default agent
+  useEffect(() => {
+    if (fresh && !st.agent && dflt !== 'claude') void window.api.chatSetAgent(tabId, null, dflt).catch((x) => setErr(String(x?.message ?? x)))
+  }, [tabId])
+  const agent = st.agent ?? known ?? 'claude'
+  const row = AGENT_ROWS.find((a) => a.value === agent) ?? AGENT_ROWS[0]
+  const pick = (v: string) => {
+    setErr('')
+    if (v.startsWith(AGENT_DEFAULT)) { const a = v.slice(AGENT_DEFAULT.length); setPref('default.agent', a); setDflt(a); return }
+    if (v === agent) return
+    window.api.chatSetAgent(tabId, sessionId, v).catch((x) => setErr(String(x?.message ?? x)))
+  }
+  return (
+    <>
+      <button ref={ref} className="pick" onClick={() => setOpen(!open)} aria-haspopup="listbox" data-testid="agent-picker" disabled={busy && !fresh}
+        title={err || (busy ? 'The agent can change when this turn ends' : `${row.label} drives this thread: click to switch${fresh ? '' : ' (the new agent gets the conversation so far)'}`)}>
+        <i>Agent</i>{row.label}{err ? ', switch failed' : ''}
+      </button>
+      {open && (
+        <PickList anchor={anchorOf(ref.current)} isOn={(v) => (v.startsWith(AGENT_DEFAULT) ? v.slice(AGENT_DEFAULT.length) === dflt : v === agent)} testid="agent-list" onClose={() => setOpen(false)}
+          items={[...AGENT_ROWS.map((a) => ({ value: a.value, label: a.label, note: a.note })), ...AGENT_ROWS.map((a) => ({ value: AGENT_DEFAULT + a.value, label: a.label, group: 'Default for new threads' }))]}
           onPick={pick} />
       )}
     </>

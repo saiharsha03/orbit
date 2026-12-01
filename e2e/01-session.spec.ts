@@ -111,11 +111,11 @@ test.describe.serial('session', () => {
     await expect(h.id('mode-picker')).toContainText(/manual/i)
     // a command that writes (a read-only one such as echo runs without asking, even in Manual)
     await h.send(`${TAG}: use the Bash tool to run exactly: touch orbit-perm-check.txt. Then reply with the word done`)
-    const card = h.id('ask-card').filter({ hasText: /Allow Bash/ })
+    const card = h.id('ask-card').filter({ hasText: /Claude wants to run a command/ })
     await expect(card).toBeVisible({ timeout: 120_000 })
+    await expect(card.getByTestId('perm-what')).toContainText('touch orbit-perm-check.txt')
     await shot(l.page, 'session-permission-card')
-    await card.getByTestId('ask-option').filter({ hasText: /^1\s*Allow\s*Run it this once/ }).click()
-    await card.getByTestId('ask-submit').click()
+    await card.getByTestId('perm-allow').click()
     await expect(card).toHaveCount(0, { timeout: 30_000 })
     await h.waitIdle()
     expect((await h.lastReply()).toLowerCase()).toContain('done')
@@ -169,7 +169,7 @@ test.describe.serial('session', () => {
   // (the sidebar list hides sessions under the temp folder, where test threads run, so only the tab is checked)
   test('rename_thread names the thread: its tab shows the new title', async () => {
     const title = `${TAG} renamed thread`
-    await h.sendAndWait(`Call the rename_thread tool of the hive MCP server with title "${title}". Then reply with the word ok.`)
+    await h.sendAndWait(`Call the rename_thread tool of the orbit MCP server with title "${title}". Then reply with the word ok.`)
     await expect(h.id('tab').filter({ hasText: title })).toHaveCount(1, { timeout: 30_000 })
     await shot(l.page, 'session-renamed')
   })

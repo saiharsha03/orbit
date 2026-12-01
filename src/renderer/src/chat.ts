@@ -309,6 +309,12 @@ export function applyEvent(s: Session, ev: any): Session {
       // still busy while a compaction runs after the turn
       return { ...s, items, busy: !!s.compacting, turnOpen: false, streaming: '' }
     }
+    case 'hive_agent': {
+      // the thread changed agent: a line where it happened (the new one takes over at the next message)
+      if (!ev.switched) return s
+      const name = (a: unknown) => (a === 'codex' ? 'Codex' : a === 'gemini' ? 'Gemini' : 'Claude')
+      return { ...s, items: [...s.items, { kind: 'note', text: `Switched from ${name(ev.from)} to ${name(ev.agent)}. ${name(ev.agent)} gets the conversation so far with your next message.` }] }
+    }
     case 'hive_nudged':
       // main asked Claude to answer the message Send now pushed through: the thread is working again
       return { ...s, busy: true, turnOpen: true }

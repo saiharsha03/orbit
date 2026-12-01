@@ -363,13 +363,7 @@ button.pick:hover { color: var(--hi); }
 .state-pill.sp-work { --c: var(--st-work); } .state-pill.sp-done { --c: var(--st-done); } .state-pill.sp-fail { --c: var(--st-fail); }
 .phead-r { gap: 6px; }
 
-.tside, .pact-side { display: none; }
-@container pane (min-width: 940px) {
-  .pact-side { display: inline-flex; }
-  .has-side .tside { display: flex; }
-  /* the bar carries these while it is there */
-  .has-side .goal-chip, .has-side .recap-inline { display: none; }
-}
+.tside { display: none; }
 .tside { flex: 0 0 320px; flex-direction: column; gap: 14px; padding: 20px 16px; border-left: 1px solid var(--rule); overflow-y: auto; min-height: 0; }
 .tcard { background: var(--raised); box-shadow: inset 0 0 0 1px var(--rule2); padding: 16px; display: flex; flex-direction: column; gap: 10px; flex: none; }
 .app .tcard { border-radius: 18px !important; }

@@ -222,6 +222,16 @@ function endTurn(tabId: string, q: Query) {
     .catch((e: any) => t.send({ type: 'hive_effort', level: 'max', error: `Could not restore effort after ultrathink: ${e?.message ?? e}` }))
 }
 
+/** the model and effort picked for a tab (a Codex or Gemini thread starts on them) */
+export const picksOf = (tabId: string): { model?: string; effort?: string } => { const t = tab(tabId); return { ...(t.model ? { model: t.model } : {}), ...(t.effort ? { effort: t.effort } : {}) } }
+/** the thread changes agent: another agent's model and effort names mean nothing to it */
+export function clearPicks(tabId: string, model?: string): void {
+  const t = tab(tabId)
+  t.model = model || undefined
+  t.effort = undefined
+  t.boost = undefined
+}
+
 export async function setModel(tabId: string, q: Query | undefined, model: string): Promise<void> {
   const t = tab(tabId)
   if (q) await q.setModel(model)
@@ -275,7 +285,7 @@ export function forgetTab(tabId: string): void {
 
 // ---- IPC ----
 
-type Deps = { liveQuery: (tabId: string) => Query | undefined; stopCodex: (id: string) => boolean }
+type Deps = { liveQuery: (tabId: string) => Query | undefined; stopCodex: (id: string) => boolean; agentOf?: (tabId: string) => string; agentModels?: (agent: string) => Promise<unknown[]> }
 type Handle = (channel: string, fn: (e: Electron.IpcMainInvokeEvent, ...args: any[]) => unknown) => void
 
 // a live session answers for itself; a tab with no process yet asks the idle status process
@@ -289,7 +299,11 @@ export function registerStatusIpc(handle: Handle, deps: Deps): void {
   handle('chat:setFast', (_e, tabId: string, on: boolean) => setFast(String(tabId), deps.liveQuery(String(tabId)), !!on))
   // every command the engine reports, plus the interactive CLI's own ones it leaves out (threadCore.menuCommands)
   handle('chat:commands', async (_e, tabId?: string) => menuCommands(await ask(deps, tabId).supportedCommands()))
-  handle('chat:models', (_e, tabId?: string) => ask(deps, tabId).supportedModels())
+  handle('chat:models', (_e, tabId?: string) => {
+    const id = String(tabId ?? '')
+    const a = deps.agentOf?.(id)
+    return !deps.liveQuery(id) && a && a !== 'claude' ? deps.agentModels!(a) : ask(deps, tabId).supportedModels()
+  })
   handle('chat:mcp', async (_e, tabId?: string) => {
     const live = deps.liveQuery(String(tabId ?? ''))
     const rows = (await (live ?? idle()).mcpServerStatus()).map((s) => ({

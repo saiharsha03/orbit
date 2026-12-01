@@ -318,6 +318,8 @@ interface Window {
     // per-thread status: model / effort switches, the lists the session offers, stopping background work
     chatSetModel: (tabId: string, model: string) => Promise<void>
     chatSetMode: (tabId: string, mode: string) => Promise<void>
+    chatSetAgent: (tabId: string, sessionId: string | null, agent: string, model?: string) => Promise<void>
+    chatAgentOf: (tabId: string, sessionId?: string | null) => Promise<'claude' | 'codex' | 'gemini'>
     chatSetEffort: (tabId: string, level: string) => Promise<void>
     chatSetFast: (tabId: string, on: boolean) => Promise<void>
     quarryE2eTool: (tabId: string, tool: string, args: object) => Promise<{ ok: boolean; text: string }>

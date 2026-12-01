@@ -12,7 +12,8 @@ import { pathToFileURL } from 'node:url'
 import icon from '../../build/icon.png?asset'
 import trayIco from '../../build/icon.ico?asset'
 import { background, closeAll, closeTab, contextUsage, dequeue, interrupt, liveUsage, promote, PERMISSION_MODE, setThreadMode, THREAD_MODES, recycleThreads, renameSession, rewindApply, rewindPreview, runInThread, sendMessage, sendNow, cancelSent, setBackground, startBackgroundThread, threadRecap, threadState, transcriptPath, type BackgroundThread, type Outgoing } from './chat'
-import { busyTranscript, configureChat, liveQuery, resumeEverything, runningEverywhere, stopEverything, stoppedQueues, threadFacts, unreadOf, liveTabOf, liveThreads, messageThread, threadRowsForMachine, waitForThread, pauseTeam, resumeTeam, setWatcherStop, stopCodex, teamStates, threadTasks } from './chat'
+import { busyTranscript, configureChat, liveQuery, resumeEverything, runningEverywhere, stopEverything, stoppedQueues, threadFacts, unreadOf, liveTabOf, liveThreads, messageThread, threadRowsForMachine, waitForThread, pauseTeam, resumeTeam, setWatcherStop, stopCodex, teamStates, threadTasks, agentOfTab, agentModels, setThreadAgent } from './chat'
+import type { AgentKind } from '../shared/agentCore'
 import { getTeam, listTeams, onTeamChange, readLog, readTeamFile } from './teams'
 import { cancelWakeup, initThreadWakeups, listWakeups, onWakeupsChanged, pauseWakeups, runWakeupNow, setWakeupsOff, tick as wakeupsTick, wakeupsPaused } from './threadWakeups'
 import { quietHours, setQuietHours } from './quietHours'
@@ -700,6 +701,8 @@ handle('chat:reset', (e) => {
 })
 handle('chat:mode', () => PERMISSION_MODE)
 handle('chat:setMode', (e, tabId: string, mode: string) => setThreadMode(String(tabId), String(mode), e.sender))
+handle('chat:setAgent', (e, tabId: string, sessionId: string | null, agent: string, model?: string) => setThreadAgent(String(tabId), sessionId ? String(sessionId) : null, String(agent), model ? String(model) : undefined, e.sender))
+handle('chat:agentOf', (_e, tabId: string, sessionId?: string | null) => agentOfTab(String(tabId), sessionId ? String(sessionId) : null))
 handle('chat:context', (_e, tabId: string) => contextUsage(tabId))
 // Watchers: the list, one watcher's detail, and the same actions the agent tools have
 handle('watchers:list', () => listWatchersView())
@@ -718,7 +721,7 @@ handle('settings:get', (_e, usage?: boolean) => settingsView(!!usage))
 handle('settings:validate', (_e, d: unknown) => validateSettings(draftOf(d), existsSync, homedir()))
 handle('settings:save', (_e, d: unknown) => saveFromPanel(d))
 // per-thread status: model, effort, commands, models, MCP servers, stopping background tasks
-registerStatusIpc(handle, { liveQuery, stopCodex })
+registerStatusIpc(handle, { liveQuery, stopCodex, agentOf: (tabId) => agentOfTab(tabId), agentModels: (a) => agentModels(a as AgentKind) })
 // Orbit's own /mcp, /agents, /permissions, /hooks, /memory, /branch and /add-dir screens (claudeConfig.ts)
 registerClaudeConfigIpc(handle, { liveQuery, idle, transcriptPath })
 // one thread's background work as main knows it (the window's own copy is empty after a reload)

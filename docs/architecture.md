@@ -77,8 +77,8 @@ Claude Code process. The conversation continues, the prompt cache stays warm, an
   the echo removes it (`hive_seen`); the end of the turn it rode is the fallback. On the next start what is left goes
   to its threads again, after the page has reset. When a thread's process ends by itself with messages queued or
   unread, they go back to the window (`hive_unsent`) and off the pending file.
-- **Permission modes.** Foreground threads run in bypass mode (there are no approval prompts yet, and the composer
-  says so). Background threads, the ones Orbit or another thread started, run in `auto`, where a classifier approves
+- **Permission modes.** Foreground threads run in bypass mode unless another mode is picked; Codex and Gemini threads
+  start in Manual (see Main agent). Background threads, the ones Orbit or another thread started, run in `auto`, where a classifier approves
   or denies each tool call (`shared/modeCore.ts`). A live query switches mode when it moves between the two.
 - **Ending.** Closing a tab ends its query and any Codex runs it started. A thread whose process ended is
   remembered so another thread can still message it (Orbit resumes the session) or read its last reply.
@@ -234,6 +234,48 @@ waits on it) and sends what they return.
 - `autoArchiveNow` is true when Auto-archive is on, the thread is idle and not archived, and the PR is merged or
   closed. The worktree and branch stay.
 - "Merge when ready" is GitHub's own auto-merge (`prAutoMerge` above), not Orbit waiting.
+
+## Main agent: Claude, Codex or Gemini
+
+A thread's main agent is Claude unless it was picked otherwise (`chat:setAgent`, the Agent picker; `start_thread` and
+`add_teammate` take `agent`). `main/agentStore.ts` keeps the pick per tab until its process starts, then per session in
+`~/.orbit/hive-agent-threads.json` (agent, model, each agent's own session id, and how far into the transcript each
+agent has seen). A session nobody recorded is Claude's, which is every thread from before 6.0.
+
+- **One loop for all.** `start()` in `main/chat.ts` builds either the SDK `query()` or `agentQuery()`
+  (`main/agentQuery.ts`), which has the Query's shape: an async stream of SDK messages plus `interrupt`, `setModel`,
+  `setPermissionMode`, `applyFlagSettings` (effort), `supportedModels` and the rest (Claude-only ones reject with a
+  plain message). So the queue, pending file, cards, phone, status, idle close and `gone` work unchanged.
+- **Codex** runs one `codex app-server` child per thread (JSON-RPC on stdio): `initialize`, `thread/start` or
+  `thread/resume`, `turn/start` per message (model, effort, approval policy and sandbox from the thread's mode,
+  `shared/agentCore.ts` `codexPolicy`), `turn/interrupt`. Its `item/*` notifications become text deltas, tool calls
+  and results; `item/commandExecution/requestApproval`, `item/fileChange/requestApproval` and MCP elicitations are
+  answered from the card. Orbit's own instructions go in as `developerInstructions`.
+- **Gemini** runs one `agy acp` child per thread (the Agent Client Protocol): `initialize`, `session/new` or
+  `session/resume` (`session/load` with its replay muted), `session/set_mode` and `session/set_model`, `session/prompt`
+  per message, `session/cancel`. `session/update` chunks and tool calls become the same messages;
+  `session/request_permission` is answered with the matching option. Orbit never passes
+  `--dangerously-skip-permissions`: Bypass is Orbit answering Allow itself. The model list comes from `agy models`.
+- **Asks.** Every ask goes through the thread's `canUseTool`, the same handler as Claude's: the permission card
+  (`renderer/src/AskCard.tsx` `PermissionCard`, `shared/permissionCore.ts`), the phone, the waiting state, Always in
+  this thread. `agentCore.autoAnswer` lets through what the mode allows without a card (Bypass; edits in Accept
+  edits; reads; Orbit's own tools, which carry their own checks).
+- **Orbit's tools** (`main/orbitBridge.ts`): the thread's in-process MCP server is connected to a loopback HTTP endpoint
+  with a random token per thread, and the agent starts `orbit-mcp-bridge.cjs` (written to `~/.orbit/hive` at first use)
+  under Orbit's own executable with `ELECTRON_RUN_AS_NODE=1`; it posts each stdio line there and prints the answer.
+- **The transcript.** What a Codex or Gemini turn says is appended to the thread's Claude Code transcript
+  (`~/.claude/projects/<cwd>/<session>.jsonl`) as user, assistant and tool-result lines with `entrypoint`
+  `orbit-codex` / `orbit-gemini`, one `parentUuid` chain, no thinking blocks (Claude's API wants their signature).
+  History, search, the session list and the recap read it as any session, and Claude resumes it after a switch.
+- **Handoff.** An agent starting its own session in a thread with a conversation, or coming back after another agent
+  worked, gets `handoffText` ahead of the message: the first request and the latest turns since it last saw the
+  thread, about 16k tokens. A switch closes the running process (`retire`, refused while a turn runs); the next message
+  starts the new agent.
+- **Claude only.** Rewind (refused with the reason), idle compaction, plan approval, advisor, fast mode, hooks and
+  settings layers; a watcher run is always Claude.
+- **Tests.** `test/shared/agentCore.test.ts` covers the translations, policies, transcript lines and handoff;
+  `test/main/agentReal.test.ts` (`HIVE_AGENT_REAL=1`) runs real Codex and Gemini threads, the bridge and a switch to
+  Claude; `e2e/13-agent-threads.spec.ts` drives the window.
 
 ## Agent threads
 
