@@ -4,6 +4,12 @@ All notable changes to Orbit (called Hive until 2.0) are documented here. The fo
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [6.0.3] - 2026-12-03
+
+### Fixed
+
+- A thread with many PRs no longer draws its PR pills under the header icons: the pills wrap onto a second line.
+
 ## [6.0.2] - 2026-12-01
 
 ### Fixed

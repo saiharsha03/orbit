@@ -9,7 +9,7 @@
 /* header: title, where it works, pinned facts */
 .phead { padding: 22px var(--pane-pad) 0; position: relative; flex: none; }
 .phead h1 { font: var(--t-title); letter-spacing: -.018em; color: var(--hi); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
-.phead-t { display: flex; justify-content: space-between; align-items: center; gap: var(--s4); margin-top: var(--s2); }
+.phead-t { display: flex; justify-content: space-between; align-items: flex-start; gap: var(--s4); margin-top: var(--s2); }
 .phead-sub { color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .phead-sub b { color: var(--ink); font-weight: 500; }
 /* a PR in the header: a small pill (icon, number, and for the latest its checks in their colour) */
@@ -18,7 +18,8 @@
 .phead-pr:hover { color: var(--hi); background: color-mix(in srgb, var(--hi) 6%, transparent); }
 .phead-ci { font-weight: 400; opacity: .9; }
 .app .phead-pr { border-radius: 6px !important; }
-.phead-l { display: flex; align-items: baseline; gap: var(--s3); min-width: 0; flex: 1 1 auto; }
+/* the folder and the PR pills wrap onto more lines when there are many, so they never run under the header icons */
+.phead-l { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s3); min-width: 0; flex: 1 1 auto; }
 /* what is coming up for this thread (loops, wake-ups, an automatic continue): one quiet link beside the folder; its list
    opens over the conversation, so nothing below moves */
 /* the title keeps at least 240px (it truncates past that); when the right-hand block cannot fit beside it, the block
