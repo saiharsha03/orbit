@@ -14,8 +14,34 @@ const WORD_PAIRS = new Set(['and/or', 'either/or', 'yes/no', 'true/false', 'on/o
 
 const issueUrl =(repo: string, num: string) => `https://github.com/${repo}/issues/${num}`
 
+// the thread repo's sibling names a reply mentions (shop-api -> shop-web, ...), the thread's own first
+export function siblingRepos(text: string, repo?: string): string[] {
+  const name = repo?.split('/')[1]
+  const dash = name?.indexOf('-') ?? -1
+  if (!name || dash < 1) return name ? [name] : []
+  const prefix = name.slice(0, dash + 1).toLowerCase()
+  const out = [name]
+  for (const m of text.matchAll(/(?<![\w.-])([A-Za-z][\w.-]*[A-Za-z0-9])(?![\w-])/g)) {
+    const w = m[1].toLowerCase()
+    if (w.startsWith(prefix) && w.length > prefix.length && !out.some((o) => o.toLowerCase() === w)) out.push(m[1])
+  }
+  return out
+}
+
+// the repo a bare #N points at: a sibling named just before it ("shop-web #5", "web #5"), else the thread's
+// repo, unless the reply names several siblings and nothing says which (then it is not linked)
+function bareRepo(before: string, repo: string, siblings: string[]): string | undefined {
+  const owner = repo.split('/')[0]
+  const word = /(?:^|[^\w.-])([\w.-]+) ?$/.exec(before)?.[1]?.toLowerCase()
+  if (word) {
+    const hit = siblings.find((s) => s.toLowerCase() === word || s.toLowerCase().slice(s.indexOf('-') + 1) === word)
+    if (hit) return `${owner}/${hit}`
+  }
+  return siblings.length > 1 ? undefined : repo
+}
+
 // a piece of plain text cut into text and links; a bare #N is linked only when the thread's repo is known
-export function prPieces(text: string, repo?: string): Piece[] {
+export function prPieces(text: string, repo?: string, siblings: string[] = siblingRepos(text, repo)): Piece[] {
   const out: Piece[] = []
   let at = 0
   const push = (to: number, link?: { text: string; url: string }) => {
@@ -38,7 +64,9 @@ export function prPieces(text: string, repo?: string): Piece[] {
       push(start,{ text: m[0], url: issueUrl(m[2], m[3]) })
       at = start + m[0].length
     } else if (repo) {
-      push(start, { text: m[0], url: issueUrl(repo, m[4]) })
+      const target = bareRepo(text.slice(0, start), repo, siblings)
+      if (!target) continue
+      push(start, { text: m[0], url: issueUrl(target, m[4]) })
       at = start + m[0].length
     }
   }
@@ -48,11 +76,12 @@ export function prPieces(text: string, repo?: string): Piece[] {
 
 // a markdown tree (mdast) with its text turned into links; code, inline code and existing links are left alone
 type MdNode = { type: string; value?: string; url?: string; children?: MdNode[] }
-export function linkPrTree(node: MdNode, repo?: string): void {
+const plain = (n: MdNode): string => (n.type === 'text' ? n.value ?? '' : (n.children ?? []).map(plain).join(' '))
+export function linkPrTree(node: MdNode, repo?: string, siblings = siblingRepos(plain(node), repo)): void {
   if (!node.children || node.type === 'link' || node.type === 'linkReference') return
   node.children = node.children.flatMap((c): MdNode[] => {
-    if (c.type !== 'text') { linkPrTree(c, repo); return [c] }
-    const pieces = prPieces(c.value ?? '', repo)
+    if (c.type !== 'text') { linkPrTree(c, repo, siblings); return [c] }
+    const pieces = prPieces(c.value ?? '', repo, siblings)
     if (pieces.length === 1 && typeof pieces[0] === 'string') return [c]
     return pieces.map((p) => (typeof p === 'string' ? { type: 'text', value: p } : { type: 'link', url: p.url, children: [{ type: 'text', value: p.text }] }))
   })

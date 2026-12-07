@@ -4,6 +4,14 @@ All notable changes to Orbit (called Hive until 2.0) are documented here. The fo
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [6.0.4] - 2026-12-07
+
+### Fixed
+
+- A bare `#123` in a reply now links to the right repo when a sibling repo is named just before it ("web #315",
+  "shop-web #317"), instead of always to the thread's own repo. In a reply that names several sibling repos, a
+  `#123` with nothing saying which repo stays plain text rather than opening the wrong pull request.
+
 ## [6.0.3] - 2026-12-03
 
 ### Fixed

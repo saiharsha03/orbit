@@ -67,3 +67,25 @@ test('one command that opens several PRs (a loop of gh pr create) shows them all
   const out = [23, 24, 25, 26].map((n) => `https://github.com/o/r/pull/${n}`).join('\n')
   assert.deepEqual(threadPrs([{ kind: 'tool', name: 'Bash', input: { command: 'for i in 1 2 3 4; do gh pr create --fill; done' }, status: 'done', output: out }]).map((p) => p.num), [23, 24, 25, 26])
 })
+
+test('a sibling repo named before a bare #N gets the link; a bare #N in a reply naming several is not linked', () => {
+  const repo = 'acme/shop-api'
+  const text = 'Merge shop-web #317 and web #315 and api #343 and API #340, then #316.'
+  assert.deepEqual(links(text, repo).map((l) => l.url), [
+    'https://github.com/acme/shop-web/issues/317',
+    'https://github.com/acme/shop-web/issues/315',
+    'https://github.com/acme/shop-api/issues/343',
+    'https://github.com/acme/shop-api/issues/340',
+  ])
+  // only the thread's own repo is named: a bare #N still links to it, as before
+  assert.deepEqual(links('PR #12 is open', repo), [{ text: '#12', url: 'https://github.com/acme/shop-api/issues/12' }])
+})
+
+test('in markdown the siblings come from the whole reply, so a table cell with only #N is not guessed', () => {
+  const tree = fromMarkdown('Both repos: shop-api and shop-web.\n\n| PR |\n|---|\n| #315 |\n| web #316 |\n', { extensions: [gfm()], mdastExtensions: [gfmFromMarkdown()] })
+  linkPrTree(tree as never, 'acme/shop-api')
+  const urls: string[] = []
+  const walk = (n: { type: string; url?: string; children?: never[] }) => { if (n.type === 'link') urls.push(n.url!); n.children?.forEach(walk) }
+  walk(tree as never)
+  assert.deepEqual(urls, ['https://github.com/acme/shop-web/issues/316'])
+})
