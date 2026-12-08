@@ -4,6 +4,20 @@ All notable changes to Orbit (called Hive until 2.0) are documented here. The fo
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [6.0.5] - 2026-12-08
+
+### Changed
+
+- What every thread is told about Orbit is shorter: the lines that repeated the tool descriptions (to-dos, notes,
+  organize, wake-ups, session search, watchers) are gone, since each tool already says how to use it. What stays is
+  what no tool says: how replies are folded, the wrong-thread check, the waiting mark and its phone notification,
+  checking agent_status, and that /loop wake-ups die when Orbit closes.
+- A team's Lead now splits the job only where parts can run in parallel or need their own context, and may do a
+  small job alone or with one teammate, instead of always planning a board and staffing roles first. The role
+  library is optional.
+- The Lead is told the truth about ending a team: end_team refuses while board items are open unless it is given
+  force and a reason.
+
 ## [6.0.4] - 2026-12-07
 
 ### Fixed

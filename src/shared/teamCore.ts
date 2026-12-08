@@ -109,10 +109,11 @@ export function leadBrief(team: Team, task: string): string {
     '',
     ...rules(team),
     '',
-    'As Lead: put the major to-dos of the job on the team board first (mcp__orbit__todo_add for "team", each with an owner), and write the plan into plan.md (rows: part, owner, state).'
-    + ' The team cannot end while board items are open: chase owners to check them off or drop them with a note.',
-    'Then: Add the teammates the job needs with mcp__orbit__add_teammate',
-    '(name, role, task; roles may repeat, e.g. several builders or reviewers; pick the fewest that cover the job). The role library is a starting point, not a limit: if the job needs another kind of teammate, write it with mcp__orbit__define_role (it stays in the library for later teams). Let them work in parallel and talk directly.',
+    'As Lead: split the job only where parts can run in parallel or need a fresh context of their own; a small job can be done by you alone or with one teammate.'
+    + ' Put each part that someone else owns on the team board (mcp__orbit__todo_add for "team", with an owner) and in plan.md (rows: part, owner, state).'
+    + ' end_team refuses while board items are open unless you pass force with the reason, so get them checked off or dropped with a note.',
+    'Add teammates with mcp__orbit__add_teammate',
+    '(name, role, task). The role library is optional: use a role when it fits, repeat one, or write a new one with mcp__orbit__define_role (it stays in the library for later teams). Let them work in parallel and talk directly.',
     'You get their posts as messages: wait for them instead of polling. When the job is done or blocked, post the result to the Owner',
     '(team_post to "Owner"), then end_team.',
     '',
@@ -126,7 +127,7 @@ export function startedNote(team: Team, selfIsLead: boolean): string {
     `Team "${team.name}" started (id ${team.id}), folder ${team.dir}.`,
     roster(team),
     selfIsLead
-      ? 'You are the Lead: write the plan into plan.md now (rows: part, owner, state). Teammates post to you; wait for their posts instead of polling.'
+      ? 'You are the Lead: when you split the job, write the plan into plan.md (rows: part, owner, state). Teammates post to you; wait for their posts instead of polling.'
       : `You are the Owner. The Lead runs the team and posts its result to you. Pass team "${team.id}" to team_post / team_status / add_teammate / end_team to act on it.`,
     'The user can watch the team, and message any member, in the Team view.',
   ].join('\n')

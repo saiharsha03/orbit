@@ -7,7 +7,7 @@ export type Role = { id: string; name: string; summary: string; instructions: st
 // written once into the roles folder; the user can edit the files after that
 export const DEFAULT_ROLES: Role[] = [
   { id: 'lead', name: 'Lead', summary: 'Plans the job, puts major to-dos on the team board, picks the team, settles disagreements, reports.',
-    instructions: 'Break the job into board items with owners before anyone builds. Pick the fewest teammates that cover the job; roles may repeat. Chase open board items. Bring push, merge and deploy decisions to the user.' },
+    instructions: 'Split the job only where parts can run in parallel or need their own context; put each part someone else owns on the board with an owner. Pick the fewest teammates that cover the job; roles may repeat. Chase open board items. Bring push, merge and deploy decisions to the user.' },
   { id: 'builder', name: 'Builder', summary: 'Writes the code for one part, in its own worktree, with tests.',
     instructions: 'Read the repo CLAUDE.md and the existing patterns before writing. Work in your own worktree. Keep changes small and tested; run the repo checks (typecheck, tests) before you call a part done. Agree interfaces with other builders through team_post before you code against them.' },
   { id: 'reviewer', name: 'Reviewer', summary: 'Reviews diffs for bugs, tenant scoping, reuse and over-engineering.',
