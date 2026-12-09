@@ -38,6 +38,7 @@ import { advisorNow, boostForMessage, clearPicks, forgetTab, observe, picksOf, s
 import { dirsOption } from './threadDirs'
 import { busyWith, exitNote, idleToClose, keepTail, messageParts, permitWithoutPrompt, retireStep, sharedMemoryDir, threadClass, type Activity } from './threadCore'
 import { readOnlyOptions } from './readOnly'
+import { artifactEnv } from './artifactEnv'
 import { isWatcherTab, isWatcherTranscript } from '../shared/readOnlyCore'
 import { createWatcher, deleteWatcher, formatWatchers, runWatcherNow, setWatcherEnabled, updateWatcher } from './watchers'
 import { notifyPhone, turnEnded } from './mobile'
@@ -1268,6 +1269,9 @@ function start({ tabId, cwd, resume, web, background }: Start): Live {
       settingSources: ['user', 'project', 'local'],
       systemPrompt: { type: 'preset', preset: 'claude_code', append: append() },
       mcpServers: { orbit },
+      // Claude Code's Artifacts tools, off in SDK sessions unless asked for (artifactEnv.ts); a watcher's read-only
+      // env below replaces this, so watcher runs never get them
+      env: artifactEnv(),
       includePartialMessages: true,
       // Orbit has a stop button per background task (chat:stopTask), so an interrupt (Esc / Ctrl+Enter) only stops the
       // turn, as in the terminal; without this the SDK fails closed and the interrupt kills every background agent too

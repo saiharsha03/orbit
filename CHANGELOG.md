@@ -4,6 +4,16 @@ All notable changes to Orbit (called Hive until 2.0) are documented here. The fo
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [6.1.0] - 2026-12-09
+
+### Added
+
+- Threads get Claude Code's Artifacts tools, as a terminal session does: publish an HTML or Markdown page to
+  claude.ai, upload files (images, PDFs, slides) to an artifact, list, read and pin artifacts. Claude Code leaves
+  them out of SDK sessions unless asked for, so Orbit now asks for them. Watcher runs stay without them, and
+  `CLAUDE_CODE_ARTIFACT=0`, `enableArtifact: false` in your Claude Code settings or a deny rule on `Artifact` still
+  turn them off.
+
 ## [6.0.5] - 2026-12-08
 
 ### Changed
