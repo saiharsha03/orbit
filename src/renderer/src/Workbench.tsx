@@ -81,11 +81,11 @@ sectionRoute.go = (page) => {
 
 // the rail's own destinations; every other section is under More, in these groups
 // (Scripts, Deploy, Pull, Allow IP and the terminal are in the status bar)
-const MAIN: SideView[] = ['threads', 'scheduled', 'files', 'todo', 'notes', 'worklog', 'board']
+const MAIN: SideView[] = ['threads', 'files', 'git']
 const MORE: { group: string; ids: SideView[] }[] = [
-  { group: 'Code', ids: ['git', 'dependabot'] },
-  { group: 'Automation', ids: ['running', 'watchers', 'env'] },
-  { group: 'Workspace', ids: ['usage'] },
+  { group: 'Code', ids: ['board', 'dependabot'] },
+  { group: 'Automation', ids: ['running', 'scheduled', 'watchers', 'env'] },
+  { group: 'Workspace', ids: ['todo', 'notes', 'worklog', 'usage'] },
   { group: 'Tools', ids: ['codex', 'quarry', 'accounts'] },
 ]
 const viewOf = (id: SideView) => VIEWS.find((x) => x.id === id)!
@@ -112,20 +112,20 @@ export function ActivityBar() {
   return (
     <nav className="tb-sections" aria-label="Sections" data-testid="activity-bar">
       {MAIN.map(viewOf).map((v) => (
-        <button key={v.id} className={`abar-item${on(v.id) ? ' on' : ''}`} onClick={() => pick(v.id)} title={v.label} aria-pressed={on(v.id)} data-testid={`abar-${v.id}`}>
-          {v.label}
+        <button key={v.id} className={`abar-item${on(v.id) ? ' on' : ''}`} onClick={() => pick(v.id)} title={v.label} aria-label={v.label} aria-pressed={on(v.id)} data-testid={`abar-${v.id}`}>
+          <i className={`codicon codicon-${v.icon}`} aria-hidden /><span className="nav-label">{v.label}</span>
           {mark(v.id) && <span className="abar-mark">{mark(v.id)}</span>}
         </button>
       ))}
       {/* its own mousedown is kept from the open menu's click-outside, so a second click closes the menu and does not reopen it */}
       <button className={`abar-item${inMore || more ? ' on' : ''}`} onMouseDown={(e) => { if (more) e.stopPropagation() }} onClick={(e) => (more ? setMore(null) : openMore(e.currentTarget))}
-        title={inMore ? `More: ${labelOf(view)}` : 'More: every other section'} aria-haspopup="menu" aria-expanded={!!more} data-testid="abar-more">
-        More
+        title={inMore ? `More: ${labelOf(view)}` : 'More: every other section'} aria-label="More sections" aria-haspopup="menu" aria-expanded={!!more} data-testid="abar-more">
+        <i className="codicon codicon-ellipsis" aria-hidden /><span className="nav-label">More</span>
         {mark('allow') && <span className="abar-mark">{mark('allow')}</span>}
       </button>
       {more && <MoreMenu anchor={more} groups={groups} align="left" view={view} mark={mark} onPick={showSide} onClose={() => setMore(null)} />}
       <div className="abar-gap" />
-      <button className="abar-item" onClick={() => openPage('settings')} title="Settings (Ctrl+,)" data-testid="abar-settings">Settings</button>
+      <button className="abar-item" onClick={() => openPage('settings')} title="Settings (Ctrl+,)" data-testid="abar-settings" aria-label="Settings"><i className="codicon codicon-settings-gear" aria-hidden /></button>
     </nav>
   )
 }
@@ -180,7 +180,7 @@ export function SideBar({ currentPage }: { currentPage: ToolTab | null }) {
     <aside className="side" style={{ width }} data-testid="side-bar" data-view={view} aria-label={title}>
       <div className="side-head"><span>{title}</span><button className="side-hide" onClick={() => setLayout({ rail: false })} title="Hide the side bar (Ctrl+[). Its button on the rail brings it back" aria-label="Hide the side bar" data-testid="side-hide"><i className="codicon codicon-chevron-left" aria-hidden /></button></div>
       {/* a thread picked beside a whole page brings the tab area back, also the one that already had the focus */}
-      <div className={`side-body side-${view}`} onClick={full ? (e) => { const t = e.target as HTMLElement; if (t.closest('.rail-row') && !t.closest('button')) showSide('threads') } : undefined}>
+      <div className={`side-body side-${view}`} onClick={full ? (e) => { const t = e.target as HTMLElement; if (t.closest('.project-compose') || (t.closest('.rail-row') && !t.closest('button'))) showSide('threads') } : undefined}>
         <Boundary key={view} name={title}>
           {view === 'files' ? <FilesView /> : view === 'threads' ? <Rail currentPage={currentPage} /> : <div className="ws-page side-pad"><GitPanel onDiff={showDiffBeside} /></div>}
         </Boundary>
@@ -285,7 +285,7 @@ function TodoPage() {
 // ---------- nothing open in the tab area: what to start depends on the side bar section on show ----------
 type Start = { title: string; text: string; action: string; testid: string }
 const STARTS: Partial<Record<SideView, Start>> = {
-  threads: { title: 'No thread open', text: 'Start one, or pick one from Threads.', action: 'New thread', testid: 'welcome-new' },
+  threads: { title: 'What would you like to work on?', text: 'Open a conversation from the sidebar or start a new thread.', action: 'New thread', testid: 'welcome-new' },
   files: { title: 'No file open', text: 'Pick a file from Files and it opens here. The command field finds a file by name.', action: 'Find a file', testid: 'welcome-files' },
   git: { title: 'Nothing to compare yet', text: 'Pick a repo in Git, then a changed file, and its diff opens here.', action: 'New thread', testid: 'welcome-git' },
 }
@@ -299,7 +299,7 @@ export function Welcome({ onPalette }: { onPalette: () => void }) {
       <div>{s.text}</div>
       <div style={{ display: 'flex', gap: 8, marginTop: 6 }}>
         <Btn kind="primary" onClick={view === 'files' ? onPalette : () => newSession()} testid={s.testid}>{s.action}</Btn>
-        <Btn kind="plain" onClick={onPalette} testid="welcome-palette">Ctrl K</Btn>
+        <Btn kind="plain" onClick={onPalette} testid="welcome-palette">Search and commands  ·  Ctrl K</Btn>
       </div>
     </div>
   )

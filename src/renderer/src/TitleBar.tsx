@@ -85,7 +85,7 @@ function CommandField({ src, open, setOpen, focusN }: { src: PaletteSources; ope
   let lastGroup = ''
   return (
     <div className="tb-field">
-      <input ref={input} placeholder="Find a thread, run a command, or type / for Claude's commands" value={q} aria-label="Command field" aria-expanded={open} aria-controls="palette-list" role="combobox"
+      <input ref={input} placeholder="Search threads and commands" value={q} aria-label="Command field" aria-expanded={open} aria-controls="palette-list" role="combobox"
         onFocus={() => setOpen(true)} onChange={(e) => { setQ(e.target.value); setOpen(true) }} data-testid="palette-input"
         onBlur={(e) => { if (!list.current?.contains(e.relatedTarget as Node)) setTimeout(() => setOpen(false), 120) }}
         onKeyDown={(e) => {
@@ -152,11 +152,11 @@ export function TitleBar({ src, paletteN, accountsOpen, setAccountsOpen }: { src
   const [open, setOpen] = useState(false)
   return (
     <header className="tb" data-testid="titlebar">
-      <span className="tb-brand" data-testid="brand" title={name} aria-label={name}><OrbitMark size={20} /><ActivityBar /></span>
+      <span className="tb-brand" data-testid="brand" title={name} aria-label={name}><OrbitMark size={20} /><span className="orbit-name">{name}</span><ActivityBar /></span>
       <CommandField src={src} open={open} setOpen={setOpen} focusN={paletteN} />
       <span className="tb-right">
         <SessionPill />
-        <button type="button" className="tb-new" onClick={() => newSession()} title="New thread (Ctrl+N)" data-testid="top-new">New thread</button>
+        <button type="button" className="tb-new" onClick={() => newSession()} title="New thread (Ctrl+N)" data-testid="top-new" aria-label="New thread"><i className="codicon codicon-edit" aria-hidden /><span>New thread</span></button>
         <AccountButton open={accountsOpen} setOpen={setAccountsOpen} />
       </span>
     </header>

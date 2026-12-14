@@ -605,5 +605,80 @@ body.panel-drag { cursor: row-resize; user-select: none; }
 .app .tab.on { font-weight: 550; box-shadow: inset 0 2px var(--accent); }
 .app .composer .cbox { border-radius: 15px !important; padding: 15px 16px 12px; }
 .app .composer .cbox:focus-within { outline: 1px solid color-mix(in srgb, var(--accent) 65%, var(--rule)); }
-.app .tb-new { background: var(--accent); color: var(--on-accent); font-weight: 600; border-radius: 8px !important; }
-.app .tb-new:hover { filter: brightness(1.1); background: var(--accent); color: var(--on-accent); }
+
+/* Conversation workspace */
+.app .tb { height: 40px; background: var(--side); border-bottom-color: color-mix(in srgb, var(--rule) 60%, transparent); }
+.app .tb-brand { gap: 7px; padding-right: 12px; }
+.orbit-name { color: var(--hi); font: 620 15px var(--sans); letter-spacing: -.03em; }
+.app .tb-sections .abar-item { gap: 6px; font-size: 12.5px; }
+.app .tb-field { width: min(420px, 100%); }
+.app .tb-field input { height: 28px; text-align: left; padding: 0 56px 0 12px; border-radius: 9px !important; }
+.app .tb-field .keys { top: 7px; }
+.app .tb-new { display: inline-flex; align-items: center; gap: 7px; height: 29px; background: var(--hi); color: var(--bg); font-weight: 550; border-radius: 9px !important; }
+.app .tb-new:hover { opacity: .88; }
+@media (max-width: 1150px) { .app .tb-sections .nav-label, .tb-use-g { display: none; } }
+@media (max-width: 930px) { .app .tb-new span, .orbit-name, .tb-use { display: none; } }
+@media (max-width: 760px) {
+  .app .tb-sections .abar-item { padding-inline: 5px; }
+  .app .tb-field .keys { display: none; }
+  .app .tb-field input { padding: 0 6px; }
+}
+.app .side-head { padding-left: 16px; height: 42px; font-size: 14px; }
+.app .thread-switch { display: flex; margin: 0 12px 8px; padding: 3px; border-radius: 10px !important; background: var(--bg); }
+.app .thread-switch button { flex: 1; border-radius: 8px !important; height: 30px; display: flex; align-items: center; justify-content: center; gap: 6px; color: var(--dim); font: 500 12.5px var(--sans); }
+.app .thread-switch button[aria-pressed=true] { color: var(--hi); background: var(--lift2); }
+.thread-switch b { color: var(--signal); }
+.app .rail-jump button { background: transparent; }
+.app .rail-jump button:hover, .app .thread-switch button:hover { color: var(--hi); }
+.activity-empty { display: grid; justify-items: center; gap: 8px; text-align: center; padding: 40px 22px; color: var(--dim); }
+.activity-empty strong { color: var(--hi); font-weight: 550; }
+.activity-empty button { color: var(--accent-text); margin-top: 8px; }
+.rail-group-title { display: flex; align-items: center; margin-right: 12px; }
+.rail-group-title .rail-fold-h { min-width: 0; flex: 1; padding: 8px 4px 8px 14px; }
+.rail-group-title .rail-fold-h > span:first-child { overflow: hidden; white-space: nowrap; }
+.app .project-compose, .app .add-context { display: inline-grid; place-items: center; width: 28px; height: 28px; border-radius: 8px !important; color: var(--dim); flex: none; }
+.app .project-compose:hover, .app .add-context:hover { color: var(--hi); background: var(--lift2); }
+.app .side .rail-row { padding-block: 7px; }
+.app .side .rail-row.on { background: color-mix(in srgb, var(--hi) 10%, transparent); }
+.app .side .rail-ic:not([style])::before { display: none; }
+.app .tab.on { box-shadow: none; color: var(--hi); background: var(--bg); }
+.app .session-main { container: conversation / size; }
+[data-testid=section-agents] + .activity-empty { display: none; }
+.app .session-main .phead { padding: 14px 24px 6px; }
+.app .session-main .phead h1 { font: 600 17px/1.35 var(--sans); letter-spacing: -.025em; }
+.app .session-main .phead-sub { font-size: 12px; color: var(--dim); }
+.app .session-main .conv { font: 400 14.5px/1.68 var(--sans); }
+.app .session-main .conv .msg.cl { max-width: none; margin-right: var(--pane-pad); color: var(--hi); margin-bottom: 22px; }
+.app .session-main .conv .msg.you { max-width: min(76%, 600px); background: color-mix(in srgb, var(--hi) 8%, var(--bg)); border-radius: 18px !important; padding: 10px 16px; margin-bottom: 24px; }
+.app .session-main .conv .msg-at { font-size: 11px; color: var(--dim); }
+.app .session-main .cbox { border-radius: 21px !important; padding: 15px 16px 12px; background: var(--raised); outline: 1px solid var(--rule2); box-shadow: 0 4px 14px #0000000a; }
+.app .session-main .cbox:focus-within { outline-color: color-mix(in srgb, var(--hi) 36%, var(--rule)); }
+.app .crow { gap: 7px 12px; margin-top: 14px; }
+.app .crow .add-context { order: -1; background: var(--lift2); color: var(--hi); border-radius: 50% !important; }
+.app .crow [data-testid=send] { border-radius: 16px !important; height: 30px; padding: 0 15px; }
+.app .crow [data-testid=send]:not(.idle) { background: var(--hi); color: var(--bg); }
+.app .crow [data-testid=new-thread-folder] { max-width: 145px; text-overflow: ellipsis; white-space: nowrap; overflow: hidden; }
+.app .is-new .phead-h h1, .app .is-new .phead-sub { display: none; }
+.app .is-new .thread { display: flex; flex-direction: column; justify-content: safe flex-end; padding-bottom: 26px; }
+.thread-start { display: grid; justify-items: center; gap: 10px; color: var(--hi); text-align: center; padding-inline: 16px; }
+.thread-start h2 { font: 550 clamp(21px, 4cqw, 30px)/1.25 var(--sans); letter-spacing: -.045em; margin: 4px 0 0; }
+.start-folder { display: flex; gap: 7px; align-items: center; font: 400 13px var(--sans); color: var(--dim); overflow-wrap: anywhere; }
+.app .is-new .composer { margin-bottom: clamp(0px, 42cqh - 130px, 290px); }
+.thread-starters { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 6px; margin-top: 16px; }
+.app .thread-starters button { display: inline-flex; align-items: center; gap: 7px; padding: 8px 12px; border-radius: 20px !important; color: var(--dim); font: 450 12.5px var(--sans); box-shadow: inset 0 0 0 1px var(--rule2); }
+.app .thread-starters button:hover { color: var(--hi); background: var(--raised); }
+@container conversation (max-width: 600px) {
+  .app .is-new .composer { margin-bottom: 0; }
+  .app .cin .cin-keys { display: none; }
+  .app .cin .cmirror { right: 0; }
+  .app .thread-starters button { padding: 7px 9px; }
+  .app .session-main .cbox { padding: 12px; }
+}
+@container conversation (max-height: 500px) {
+  .app .is-new .composer { margin-bottom: 0; }
+  .app .thread-start .orbitmark, .app .thread-start .start-folder { display: none; }
+}
+@container conversation (max-height: 330px) {
+  .app .thread-starters, .app .thread-start { display: none; }
+}
+.app .is-new .cin textarea { max-height: min(240px, 28cqh); }

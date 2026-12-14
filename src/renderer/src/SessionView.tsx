@@ -3,6 +3,7 @@
 // diffs, question cards), the queue box, and the composer (underline input, labelled pickers, Steer / Queue / Stop).
 // It reads only its own thread (useSession), so a reply streaming elsewhere does not re-render it. Scroll position,
 // drafts and the "since you looked" mark are kept per thread.
+import { OrbitMark } from './OrbitMark'
 import { getPref, setPref } from './prefs'
 import { saveDraft, savedDrafts } from './restore'
 import { lazy, memo, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ClipboardEvent, type DragEvent, type KeyboardEvent, type ReactNode } from 'react'
@@ -544,7 +545,7 @@ const Transcript = memo(function Transcript({ session, limit, setLimit, st, star
   return (
     <>
       {!session.loaded && <div className="note">Loading the conversation</div>}
-      {session.loaded && !session.items.length && !session.streaming && <div className="note">New thread in {session.cwd || 'the workspace'}. Type below; drop or paste images.</div>}
+      {session.loaded && session.sessionId && !session.items.length && !session.streaming && <div className="note">No messages yet.</div>}
       {(session.items.length > limit || session.history?.more) && (
         <button className="earlier" data-testid="chat-earlier" onClick={() => { if (session.items.length > limit) setLimit((n) => n + WINDOW); else st.loadEarlier() }}>
           {session.items.length > limit ? `Show ${Math.min(WINDOW, session.items.length - limit)} earlier` : 'Load the earlier conversation'}
@@ -1003,9 +1004,10 @@ export function SessionView(p: Props) {
     ...pins.map((x, i): [string, ReactNode] => ['Pinned', <span key={i}>{x} <button className="pin-x" aria-label="Unpin" onClick={() => savePins(pins.filter((_, j) => j !== i))}>×</button></span>]),
   ]
 
+  const fresh = session.loaded && !session.sessionId && !session.items.length && !session.busy && !session.streaming && !session.asks?.length
   return (
     <main className={`session${focused ? ' focused' : ''}`} data-testid={`chat-${session.id}`}>
-      <div className="session-main">
+      <div className={`session-main${fresh ? ' is-new' : ''}`}>
       <header className="phead">
         {/* what is coming up for the thread sits on the title's line, at the right */}
         <div className="phead-h">
@@ -1089,6 +1091,13 @@ export function SessionView(p: Props) {
       )}
       {finding && <FindBar onClose={() => { setFinding(false); box.current?.focus({ preventScroll: true }) }} />}
       <div className="thread conv" ref={thread} onScroll={onScroll}>
+        {fresh && (
+          <div className="thread-start">
+            <OrbitMark size={38} />
+            <h2>What are we working on?</h2>
+            <div className="start-folder" title={session.cwd}><i className="codicon codicon-folder" aria-hidden />{folder || 'Workspace'}</div>
+          </div>
+        )}
         <Transcript session={session} limit={limit} setLimit={setLimit} st={st} startRewind={startRewind} />
         {session.streaming && <div className="msg cl streaming"><MdBody text={session.streaming} copy={false} /></div>}
         {/* drawn as the ★ Insight callouts are, so it reads as a note beside the conversation, not a reply */}
@@ -1162,7 +1171,7 @@ export function SessionView(p: Props) {
           <textarea
             ref={box} rows={1} className={ultra ? 'ultra' : undefined} aria-label="Message Claude"
             onScroll={(e) => { if (mirror.current) mirror.current.scrollTop = e.currentTarget.scrollTop }}
-            placeholder={clipHint ? clipHint.preview : shownSuggestion ? shownSuggestion : session.busy ? 'Steer Claude' : session.asks?.length ? 'Answer above, or reply here' : 'Reply to Claude'}
+            placeholder={clipHint ? clipHint.preview : shownSuggestion ? shownSuggestion : session.busy ? 'Steer Claude' : session.asks?.length ? 'Answer above, or reply here' : fresh ? 'Ask about your code or describe a change…' : 'Reply to Claude'}
             value={draft}
             onChange={(e) => { setDraft(e.target.value); setCaret(e.target.selectionStart); if (e.target.value && suggestion) dropSuggestion() }}
             onSelect={(e) => setCaret(e.currentTarget.selectionStart)}
@@ -1186,7 +1195,7 @@ export function SessionView(p: Props) {
           <ModePicker tabId={session.id} mode={shownMode} error={session.modeError} />
           {!session.sessionId && !session.items.length && !session.busy && <NewThreadPlace tabId={session.id} cwd={session.cwd ?? ''} />}
           {ultra && <span className="pick ultra" data-testid="ultra-note">ultrathink: max effort for this turn</span>}
-          <Btn kind="link" onClick={() => fileInput.current?.click()} testid="composer-attach" title="Attach files or images">Attach</Btn>
+          <button type="button" className="add-context" aria-label="Attach files or images" title="Attach files or images" onClick={() => fileInput.current?.click()} data-testid="composer-attach"><i className="codicon codicon-add" aria-hidden /></button>
           <input ref={fileInput} type="file" multiple hidden onChange={(e) => { void addFiles([...(e.target.files ?? [])]); e.target.value = '' }} data-testid="composer-file" />
           <span className="cbtns">
             {session.busy && <>
@@ -1198,6 +1207,17 @@ export function SessionView(p: Props) {
           </span>
         </div>
         </div>
+        {fresh && !draft && !images.length && (
+          <div className="thread-starters" aria-label="Prompt starters">
+            {[
+              ['book', 'Explore project', 'Walk me through this project. Identify the entry points, how the main pieces fit together, and how to run the tests.'],
+              ['git-compare', 'Review changes', 'Review my current changes for bugs and missing tests. Prioritize concrete findings and cite files and lines.'],
+              ['checklist', 'Plan a change', 'Help me plan this change before editing any files: '],
+            ].map(([icon, label, prompt]) => (
+              <button type="button" key={label} onClick={() => insertText(prompt)} title={prompt}><i className={`codicon codicon-${icon}`} aria-hidden />{label}</button>
+            ))}
+          </div>
+        )}
       </div>
       </div>
       {agentOpen && <AgentPanel key={agentOpen} tabId={session.id} taskId={agentOpen} busy={session.busy} items={session.items} onSend={p.onSend} />}

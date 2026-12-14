@@ -4,6 +4,21 @@ All notable changes to Orbit (called Hive until 2.0) are documented here. The fo
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [6.3.0] - 2026-12-14
+
+### Added
+
+- A new thread opens on a start screen with its folder and three starters: Explore project, Review changes and Plan a change.
+- The sidebar switches between All threads and Activity, which shows only threads that need you, are working or just finished.
+- Each project group in the sidebar has a + button that starts a new thread in that project's folder.
+
+### Changed
+
+- The conversation uses the full width of the window again instead of a narrow centered column.
+- A cleaner title bar: the Orbit name beside the logo, a shorter search box and an icon on New thread.
+- The top bar keeps Threads, Files and Git; Board, Scheduled, To-do, Notes and Work log moved under More.
+- Attach in the message box is now a + button, and messages, bubbles and the message box have a softer look.
+
 ## [6.2.1] - 2026-12-14
 
 ### Changed

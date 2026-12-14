@@ -97,9 +97,9 @@ export function AgentPane({ id, focused }: { id: string; focused: boolean }) {
 }
 
 // ---- the rail's "Agents" group ----
-export function AgentRows({ focus }: { focus: string | null }) {
-  const list = useSessionMetas().filter((s) => s.agent)
+export function AgentRows({ focus, activeOnly = false }: { focus: string | null; activeOnly?: boolean }) {
   const states = useStore(agentThreads, (a) => a)
+  const list = useSessionMetas().filter((s) => s.agent && (!activeOnly || states[s.id]?.state !== 'exited'))
   if (!list.length) return null
   return (
     <div data-testid="section-agents">

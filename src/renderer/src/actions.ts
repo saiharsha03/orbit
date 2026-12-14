@@ -172,8 +172,9 @@ export function makeSession(title?: string): Session {
     items: [], streaming: '', busy: false, loaded: true, background: false,
   }
 }
-export function newSession(): string {
+export function newSession(cwd?: string): string {
   const s = makeSession()
+  if (cwd) s.cwd = cwd
   setSessions((all) => [...all, s])
   panes.set((p) => activateIn(p, s.id))
   return s.id
