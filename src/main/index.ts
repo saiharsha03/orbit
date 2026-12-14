@@ -1315,7 +1315,7 @@ function createWindow(): void {
   // Text size, the way a code editor does it: Ctrl+= larger, Ctrl+- smaller, Ctrl+0 back to the usual size. The whole
   // window scales (text, icons, spacing) and the size is kept for the next start.
   const zoomFile = join(dataDir(), 'hive-zoom.json')
-  const DEFAULT_ZOOM = 0.5
+  const DEFAULT_ZOOM = 0
   let zoom = DEFAULT_ZOOM
   try { const z = Number(JSON.parse(readFileSync(zoomFile, 'utf8')).level); if (Number.isFinite(z)) zoom = Math.max(-2, Math.min(4, z)) } catch { /* the usual size */ }
   const setZoom = (z: number) => {

@@ -4,6 +4,13 @@ All notable changes to Orbit (called Hive until 2.0) are documented here. The fo
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [6.3.1] - 2026-12-14
+
+### Changed
+
+- Orbit opens at 100% zoom again instead of 110%. Ctrl+0 now resets to 100%.
+- Chat text is back to the 6.1.0 size (13px) instead of 14.5px.
+
 ## [6.3.0] - 2026-12-14
 
 ### Added

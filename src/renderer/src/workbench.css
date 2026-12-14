@@ -647,10 +647,8 @@ body.panel-drag { cursor: row-resize; user-select: none; }
 .app .session-main .phead { padding: 14px 24px 6px; }
 .app .session-main .phead h1 { font: 600 17px/1.35 var(--sans); letter-spacing: -.025em; }
 .app .session-main .phead-sub { font-size: 12px; color: var(--dim); }
-.app .session-main .conv { font: 400 14.5px/1.68 var(--sans); }
 .app .session-main .conv .msg.cl { max-width: none; margin-right: var(--pane-pad); color: var(--hi); margin-bottom: 22px; }
 .app .session-main .conv .msg.you { max-width: min(76%, 600px); background: color-mix(in srgb, var(--hi) 8%, var(--bg)); border-radius: 18px !important; padding: 10px 16px; margin-bottom: 24px; }
-.app .session-main .conv .msg-at { font-size: 11px; color: var(--dim); }
 .app .session-main .cbox { border-radius: 21px !important; padding: 15px 16px 12px; background: var(--raised); outline: 1px solid var(--rule2); box-shadow: 0 4px 14px #0000000a; }
 .app .session-main .cbox:focus-within { outline-color: color-mix(in srgb, var(--hi) 36%, var(--rule)); }
 .app .crow { gap: 7px 12px; margin-top: 14px; }
