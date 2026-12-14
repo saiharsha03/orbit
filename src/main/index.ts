@@ -1034,10 +1034,10 @@ function openCompanion(): void {
   })
   companionWin = win
   win.setAlwaysOnTop(true, 'floating')
-  win.on('closed', () => { if (companionWin === win) companionWin = null })
+  win.on('closed', () => { if (companionWin === win) { companionWin = null; draggingOrbie = false } })
   // dragged: the new right edge and bottom are where it stays (and where it grows from)
-  win.on('moved', () => { const b = win.getBounds(); uiSave('companion', { ...companionPrefs(), right: b.x + b.width, bottom: b.y + b.height }) })
-  win.once('ready-to-show', () => { placeCompanion(300, 54); win.showInactive() })
+  win.on('moved', () => { if (draggingOrbie) return; const b = win.getBounds(); uiSave('companion', { ...companionPrefs(), right: b.x + b.width, bottom: b.y + b.height }) })
+  win.once('ready-to-show', () => { placeCompanion(...win.getSize() as [number, number]); win.showInactive() })
   guardWindow(win.webContents)
   if (DEV_URL) { const u = new URL(DEV_URL); u.search = 'view=companion'; void win.loadURL(u.href) }
   else void win.loadFile(APP_HTML, { search: 'view=companion' })
@@ -1095,6 +1095,19 @@ handle('companion:answer', (_e, thread: string, ask: string, question: string, l
 handle('companion:reply', async (_e, thread: string, text: string) => { const t = String(text ?? '').trim(); if (!t) return 'empty'; dismissFail(String(thread)); clearPhone(String(thread)); return sendTo(String(thread), t, true) })
 handle('companion:open', (_e, thread: string) => { showWindow(); if (thread) mainWeb()?.send('hive:activate', String(thread)) })
 handle('companion:dismiss', (_e, thread: string) => { dismissFail(String(thread)) })
+// Use the OS pointer in display-independent coordinates, including on mixed-DPI desktops.
+let draggingOrbie = false
+handle('companion:drag', (event, dx: number, dy: number, end: boolean) => {
+  const win = companionWin
+  if (!win || win.isDestroyed() || event.sender !== win.webContents || !Number.isFinite(dx) || !Number.isFinite(dy)) return
+  const cursor = screen.getCursorScreenPoint()
+  const { width, height } = win.getBounds()
+  const anchor = { right: cursor.x + dx, bottom: cursor.y + dy }
+  const bounds = companionBounds(width, height, anchor, screen.getDisplayNearestPoint(cursor).workArea)
+  draggingOrbie = !end
+  win.setBounds(bounds)
+  if (end) uiSave('companion', { ...companionPrefs(), right: bounds.x + width, bottom: bounds.y + height })
+})
 handle('companion:size', (_e, w: number, h: number) => { if (Number.isFinite(w) && Number.isFinite(h)) placeCompanion(w, h) })
 handle('companion:hide', () => setCompanion(false))
 // A deploy landed: a rocket goes up the side of the screen, from just above the taskbar, beside the companion. Its own

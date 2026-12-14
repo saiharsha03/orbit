@@ -88,14 +88,14 @@ fun Orbie(size: Dp = 132.dp, moons: Int = 0) {
         scale(this.size.width / 150f, pivot = Offset.Zero) {
             drawPath(spark1, C.accent, alpha = 0.8f)
             drawPath(spark2, C.hi, alpha = 0.7f)
-            rotate(-16f, pivot = Offset(75f, 78f)) { drawOval(Color(0xFF2E354A), topLeft = Offset(7f, 54f), size = Size(136f, 48f), style = Stroke(1.5f)) }
+            rotate(-16f, pivot = Offset(75f, 78f)) { drawOval(Color(0xFF8876D9), topLeft = Offset(7f, 54f), size = Size(136f, 48f), style = Stroke(1.5f)) }
             drawCircle(C.accent, 34f, Offset(75f, 76f))
-            drawCircle(Color(0xFFFFD58A), 34f, Offset(75f, 76f), alpha = 0.5f, style = Stroke(2f))
+            drawCircle(Color(0xFFEDE5FF), 34f, Offset(75f, 76f), alpha = 0.5f, style = Stroke(2f))
             drawOval(C.bg, topLeft = Offset(58.5f, 66f), size = Size(9f, 12f))
             drawOval(C.bg, topLeft = Offset(82.5f, 66f), size = Size(9f, 12f))
             drawPath(smile, C.bg, style = Stroke(3f, cap = StrokeCap.Round))
-            drawCircle(Color(0xFFE8894A), 4f, Offset(56f, 83f), alpha = 0.55f)
-            drawCircle(Color(0xFFE8894A), 4f, Offset(94f, 83f), alpha = 0.55f)
+            drawCircle(Color(0xFFFF749A), 4f, Offset(56f, 83f), alpha = 0.55f)
+            drawCircle(Color(0xFFFF749A), 4f, Offset(94f, 83f), alpha = 0.55f)
             val at = listOf(Triple(12f, 94f, 7f), Triple(138f, 60f, 6f), Triple(112f, 112f, 5f))
             at.take(moons.coerceIn(0, 3)).forEach { (x, y, r) -> drawCircle(C.work, r, Offset(x, y)) }
         }

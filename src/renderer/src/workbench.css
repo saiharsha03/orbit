@@ -579,3 +579,31 @@ body.panel-drag { cursor: row-resize; user-select: none; }
 .permcard .perm-allow { background: var(--amber); color: var(--on-amber); font-weight: 600; }
 .permcard .perm-allow:hover { background: color-mix(in srgb, var(--amber) 88%, white); }
 .app .permcard .btn { border-radius: 8px !important; }
+
+/* Keep the navigation visible as long thread lists scroll. */
+.side .rail-jump { display: flex; flex-wrap: wrap; gap: 4px; margin: 4px 8px 10px; }
+.app .rail-jump button, .app .recent-filter, .app .rail-head button {
+  border-radius: 7px !important; border: 0; font: 500 12px var(--sans);
+}
+.rail-jump button { flex: auto; color: var(--ink); background: var(--raised); padding: 8px 6px; cursor: pointer; }
+.rail-jump b { color: var(--accent); margin-left: 3px; }
+.rail-jump .attention { background: var(--signal-wash); }
+.rail-jump .attention, .rail-jump .attention b { color: var(--signal); }
+.rail-jump button:hover { box-shadow: inset 0 0 0 1px var(--dim); }
+.side .rail-gh { color: var(--dim); font-weight: 600; align-items: center; }
+.side .rail-head { gap: 2px; }
+.side .rail-head button { visibility: visible; padding: 4px 6px; color: var(--dim); cursor: pointer; }
+.side .rail-head button:is(.on, :hover) { background: var(--lift2); color: var(--hi); }
+.side .rail-head .n { margin-left: 6px; }
+.app .recent-filter { display: flex; align-items: center; gap: 8px; margin: 6px 10px; color: var(--dim); padding: 8px 10px; background: var(--raised); box-shadow: inset 0 0 0 1px var(--rule); }
+.recent-filter input { background: none; color: var(--hi); font: inherit; border: 0; min-width: 0; flex: 1; outline: none; }
+.recent-filter input::placeholder { color: var(--dim); }
+.app .recent-filter:focus-within { box-shadow: inset 0 0 0 1px var(--accent); }
+.app .side .rail-row.on { background: color-mix(in srgb, var(--accent) 14%, var(--side)); font-weight: 550; }
+.app .side .needs h2 { font-size: 13px; font-weight: 600; }
+.app .side .needs .ask-a button { height: 30px; }
+.app .tab.on { font-weight: 550; box-shadow: inset 0 2px var(--accent); }
+.app .composer .cbox { border-radius: 15px !important; padding: 15px 16px 12px; }
+.app .composer .cbox:focus-within { outline: 1px solid color-mix(in srgb, var(--accent) 65%, var(--rule)); }
+.app .tb-new { background: var(--accent); color: var(--on-accent); font-weight: 600; border-radius: 8px !important; }
+.app .tb-new:hover { filter: brightness(1.1); background: var(--accent); color: var(--on-accent); }

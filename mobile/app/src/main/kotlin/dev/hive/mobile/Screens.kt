@@ -2,6 +2,7 @@ package dev.hive.mobile
 
 // Every screen, drawn from plain values and callbacks: nothing here talks to Orbit, so the same code is what the
 // app shows and what the screenshot tests render (src/test, ScreensTest). MainActivity.kt wires them to the relay.
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -21,10 +22,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -34,7 +33,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import kotlinx.coroutines.launch
 import com.mikepenz.markdown.m3.Markdown
 import com.mikepenz.markdown.m3.markdownColor
 import com.mikepenz.markdown.m3.markdownTypography
@@ -64,21 +62,7 @@ private fun Choice(label: String, enabled: Boolean = true, onClick: () -> Unit) 
         Text(label, style = T.action, color = if (enabled) C.hi else C.faint, maxLines = 2, overflow = TextOverflow.Ellipsis)
     }
 
-// a number over its name, in the state's colour; washed in the accent when it is the one that needs you
-@Composable
-private fun RowScope.Tile(n: Int, name: String, color: Color, warm: Boolean = false, onClick: () -> Unit) {
-    Column(
-        Modifier.weight(1f).clip(Sh.tile).background(if (warm) C.accentBg else C.raised, Sh.tile).border(1.dp, if (warm) C.accentRule else C.rule, Sh.tile).clickable(onClick = onClick).padding(12.dp),
-        verticalArrangement = Arrangement.spacedBy(2.dp),
-    ) {
-        Text(n.toString(), style = T.num, color = color)
-        Text(name, style = T.label, color = if (warm) C.accentInk else C.dim, maxLines = 1)
-    }
-}
-
-// Home: the wordmark and how the link to the computer is, Orbie with one or two sentences about now, three counts,
-// then what needs you (each with its one or two direct actions), what is working and what is coming up.
-// busy: the thread an action is running for. working: the threads list, for the Working card.
+// Keep the first decision above the fold. Background activity follows the inbox.
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun InboxScreen(
@@ -91,47 +75,40 @@ fun InboxScreen(
     val scope = rememberCoroutineScope()
     val working = threads.filter { it.state == "working" }
     val paused = threads.filter { it.continues > 0 && it.state == "idle" }
-    val waiting = box.needs.count { it.kind != "failed" }
-    val failed = box.needs.size - waiting
+
     val nWorking = maxOf(box.counts.working, working.size)
     Column(Modifier.fillMaxSize()) {
-        Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text("orbit", style = T.wordmark)
-            Row(Modifier.background(C.raised, Sh.pill).border(1.dp, C.rule, Sh.pill).padding(horizontal = 10.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Dot(linkColor, 7.dp)
-                Text(link, style = T.label, maxLines = 1)
+        Row(Modifier.fillMaxWidth().padding(horizontal = Pad, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Orbie(52.dp, moons = nWorking)
+            Column(Modifier.weight(1f).padding(horizontal = 6.dp)) {
+                Text("Inbox", style = T.wordmark)
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Dot(linkColor, 7.dp)
+                    Text(link, style = T.label, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
             }
-            Spacer(Modifier.weight(1f))
             if (right.isNotEmpty()) Text(right, style = T.label, maxLines = 1)
             IconBtn(Ic.settings, "Settings and more", onClick = onMore)
         }
         LazyColumn(Modifier.weight(1f).fillMaxWidth().clipToBounds(), state = list, contentPadding = PaddingValues(bottom = 12.dp)) {
             if (notice.isNotEmpty()) item(key = "notice") { Notice(notice) }
-            item(key = "hero") {
-                Row(
-                    Modifier.fillMaxWidth().padding(start = Pad, end = Pad, top = 8.dp).clip(Sh.hero)
-                        .drawBehind { drawRect(Brush.radialGradient(0f to C.heroTop, 0.6f to C.heroBottom, 1f to C.heroBottom, center = Offset(size.width * 0.2f, 0f), radius = size.width * 0.95f)) }
-                        .border(1.dp, C.heroRule, Sh.hero).padding(18.dp),
-                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp),
-                ) {
-                    Orbie(116.dp, moons = nWorking)
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Text(Words.greeting(now).uppercase(), style = T.caps.copy(fontSize = 12.sp))
-                        Text(Words.homeSummary(waiting, failed, nWorking, loaded), style = T.headline)
-                        Usage.session(usage ?: emptyList())?.let { l ->
-                            Text("Usage ${l.pct.toInt()}% · ${Usage.sky(l.pct)}", Modifier.clip(Sh.pill).background(C.bg, Sh.pill).border(1.dp, C.rule, Sh.pill).clickable(onClick = onUsage).padding(horizontal = 10.dp, vertical = 5.dp), style = T.label, color = C.ink, maxLines = 1)
+            item(key = "activity") {
+                FlowRow(Modifier.fillMaxWidth().padding(horizontal = Pad), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Act("$nWorking working", C.work) {
+                        if (working.isEmpty()) onThreads()
+                        else scope.launch {
+                            val preceding = (if (notice.isEmpty()) 0 else 1) + 1 + (if (box.needs.isEmpty()) 1 else 1 + box.needs.size)
+                            list.animateScrollToItem(preceding)
                         }
+                    }
+                    Act(Words.plural(box.counts.running, "task"), C.ink, onClick = onRunning)
+                    Usage.session(usage ?: emptyList())?.let { l ->
+                        Act("Usage ${l.pct.toInt()}%", if (l.pct >= 90) C.fail else C.accent, onClick = onUsage)
                     }
                 }
             }
-            item(key = "tiles") {
-                Row(Modifier.fillMaxWidth().padding(start = Pad, end = Pad, top = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Tile(box.needs.size, "Needs you", C.accent, warm = box.needs.isNotEmpty()) { scope.launch { list.animateScrollToItem(if (notice.isNotEmpty()) 3 else 2) } }
-                    Tile(nWorking, "Working", C.work, onClick = onThreads)
-                    Tile(box.counts.running, "Background", C.hi, onClick = onRunning)
-                }
-            }
-            item(key = "needs-head") { Group("Needs you") }
+            if (!loaded && box.needs.isEmpty()) item { Empty("Checking for updates…") }
+            if (box.needs.isNotEmpty()) item(key = "needs-head") { Group("Needs you", box.needs.size.toString(), C.accent) }
             if (box.needs.isEmpty() && loaded) item(key = "needs-none") {
                 Panel(tone = Tone.Done, pad = 14.dp) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -153,10 +130,12 @@ fun InboxScreen(
                             Text(n.title, style = T.title, maxLines = 2, overflow = TextOverflow.Ellipsis)
                             Text(listOf("Turn failed " + Words.age(n.at, now).let { if (it.isEmpty()) "" else "$it ago" }, n.note).map { it.trim() }.filter { it.isNotEmpty() }.joinToString(" · "), style = T.note, color = C.failInk, maxLines = 3, overflow = TextOverflow.Ellipsis)
                         }
-                        Act("Retry", C.fail, enabled = free) { onRetry(n) }
-                        Box(Modifier.size(36.dp).clip(Sh.well).clickable(enabled = free, role = Role.Button) { onDismiss(n) }, contentAlignment = Alignment.Center) { Ico(Ic.close, C.failInk, 16.dp, desc = "Dismiss") }
                     }
-                } else Panel(picked = n.thread == open, onClick = { onOpen(n.thread) }) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.End)) {
+                        Act("Retry", C.fail, enabled = free) { onRetry(n) }
+                        Act("Dismiss", C.ink, enabled = free) { onDismiss(n) }
+                    }
+                } else Panel(tone = Tone.Ask, picked = n.thread == open, onClick = { onOpen(n.thread) }) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(n.title + " · " + (if (n.askId.isNotEmpty()) "question" else "waiting"), Modifier.weight(1f), style = T.note, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text(Words.age(n.at, now), Modifier.padding(start = 10.dp), style = T.label, maxLines = 1)
@@ -165,7 +144,7 @@ fun InboxScreen(
                     // a question one tap can answer: its first two choices, then Reply for the rest
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         n.options.take(2).forEach { o -> Choice(o, enabled = free) { onAnswer(n, o) } }
-                        Box(Modifier.heightIn(min = 44.dp).clip(Sh.row).clickable { onOpen(n.thread) }.padding(horizontal = if (n.options.isEmpty()) 2.dp else 16.dp), contentAlignment = Alignment.Center) { Text("Reply…", style = T.action, color = C.accent) }
+                        Box(Modifier.heightIn(min = 44.dp).clip(Sh.row).clickable { onOpen(n.thread) }.padding(horizontal = if (n.options.isEmpty()) 2.dp else 6.dp), contentAlignment = Alignment.Center) { Text("Reply…", style = T.action, color = C.accent) }
                     }
                 }
             }
@@ -221,7 +200,15 @@ fun ThreadsScreen(
     onQuery: (String) -> Unit = {}, onOpen: (String) -> Unit = {}, onNew: () -> Unit = {},
 ) {
     val q = query.trim()
-    val shown = if (q.isEmpty()) rows else rows.filter { it.title.contains(q, true) || it.folder.contains(q, true) }
+    var filter by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("all") }
+    val shown = rows.filter { t ->
+        val include = when (filter) {
+            "active" -> t.state == "working" || t.state == "waiting" || t.state == "failed"
+            "drafts" -> t.id in drafts
+            else -> true
+        }
+        include && (q.isEmpty() || t.title.contains(q, true) || t.folder.contains(q, true))
+    }
     // Orbit sends each thread's section; an older Orbit sends none, so the list stays flat
     val groups = shown.groupBy { it.section }.toList().sortedBy { (k, _) -> sectionOrder.indexOf(k).let { if (it < 0) sectionOrder.size else it } }
     Column(Modifier.fillMaxSize()) {
@@ -232,27 +219,29 @@ fun ThreadsScreen(
                 if (query.isEmpty()) Text("Search threads", style = T.conv.copy(color = C.faint), maxLines = 1)
                 androidx.compose.foundation.text.BasicTextField(query, onQuery, Modifier.fillMaxWidth(), textStyle = T.conv.copy(color = C.hi), cursorBrush = androidx.compose.ui.graphics.SolidColor(C.accent), singleLine = true)
             }
-            if (query.isNotEmpty()) Box(Modifier.size(32.dp).clip(Sh.well).clickable { onQuery("") }, contentAlignment = Alignment.Center) { Ico(Ic.close, C.dim, 16.dp, desc = "Clear the search") }
+            if (query.isNotEmpty()) Box(Modifier.size(48.dp).clip(Sh.well).clickable { onQuery("") }, contentAlignment = Alignment.Center) { Ico(Ic.close, C.dim, 16.dp, desc = "Clear the search") }
         }
+        Segmented(listOf("all" to "All", "active" to "Active", "drafts" to "Drafts"), filter, Modifier.padding(top = 6.dp)) { filter = it }
         LazyColumn(Modifier.weight(1f).fillMaxWidth().clipToBounds(), contentPadding = PaddingValues(bottom = 12.dp)) {
             if (notice.isNotEmpty()) item(key = "notice") { Notice(notice) }
             groups.forEach { (section, group) ->
                 item(key = "section:$section") {
                     if (section.isNotEmpty()) Group(sectionNames[section] ?: section, group.size.toString(), if (section == "waiting") C.accent else C.dim) else Spacer(Modifier.height(10.dp))
-                    Panel(pad = 6.dp, gap = 0.dp) {
-                        group.forEachIndexed { i, t ->
-                            if (i > 0) RowRule()
-                            // a thread stopped by a usage limit is paused until its auto-continue; that is not a failure
-                            val badge = when { t.state == "working" -> C.work; t.state == "waiting" -> C.wait; t.state == "failed" -> C.fail; t.continues > 0 -> C.accentInk; else -> C.rule2 }
-                            // a pending wake-up or auto-continue takes the place of the age; a thread with unsent text says so
-                            val due = when { t.continues > 0 -> "Continues " + Words.clock(t.continues, now); t.wakes > 0 -> "Wakes " + Words.clock(t.wakes, now); else -> "" }
-                            ListRow(t.title, meta = if (t.id in drafts) "Draft" else Words.age(t.updated, now), on = t.id == open, metaWord = due, metaColor = if (t.continues > 0) C.hold else C.dim,
-                                note = listOf(t.folder, t.note).filter { it.isNotEmpty() }.joinToString(" · "), badge = badge, oneLine = true, onClick = { onOpen(t.id) })
-                        }
+                }
+                items(group, key = { "thread:" + it.id }) { t ->
+                    val top = if (t.id == group.first().id) 16.dp else 0.dp
+                    val bottom = if (t.id == group.last().id) 16.dp else 0.dp
+                    Box(Modifier.fillMaxWidth().padding(horizontal = Pad).clip(RoundedCornerShape(top, top, bottom, bottom)).background(C.raised)) {
+                        // a thread stopped by a usage limit is paused until its auto-continue; that is not a failure
+                        val badge = when { t.state == "working" -> C.work; t.state == "waiting" -> C.wait; t.state == "failed" -> C.fail; t.continues > 0 -> C.accentInk; else -> C.rule2 }
+                        // a pending wake-up or auto-continue takes the place of the age; a thread with unsent text says so
+                        val due = when { t.continues > 0 -> "Continues " + Words.clock(t.continues, now); t.wakes > 0 -> "Wakes " + Words.clock(t.wakes, now); else -> "" }
+                        ListRow(t.title, meta = if (t.id in drafts) "Draft" else Words.age(t.updated, now), on = t.id == open, metaWord = due, metaColor = if (t.continues > 0) C.hold else C.dim,
+                            note = listOf(t.folder, t.note).filter { it.isNotEmpty() }.joinToString(" · "), badge = badge, oneLine = true, onClick = { onOpen(t.id) })
                     }
                 }
             }
-            if (shown.isEmpty()) item(key = "none") { Empty(if (rows.isEmpty()) "No threads yet." else "No thread matches.") }
+            if (shown.isEmpty()) item(key = "none") { Empty(if (rows.isEmpty()) "No threads yet." else if (q.isNotEmpty()) "No matching threads." else if (filter == "drafts") "No unsent drafts." else "No active threads.") }
         }
     }
 }
@@ -397,13 +386,24 @@ fun ThreadScreen(
     folder: String = "",
 ) {
     Column(Modifier.fillMaxSize()) {
+        var tools by remember { mutableStateOf(false) }
+        val expanded = tools || morePane.isNotEmpty() || settingsOpen.isNotEmpty()
+        val closeTools = { tools = false; onMorePane(""); onSettingsOpen("") }
+        androidx.activity.compose.BackHandler(enabled = expanded) { closeTools() }
         Head(v.title.ifEmpty { if (loaded) "Thread" else "Opening" }, onBack = onBack, subtitle = folder) {
             if (v.asks.isNotEmpty()) Pill("Needs you", C.accent) else if (v.working) Pill("Working", C.work)
-            if (v.working) IconBtn(Ic.stop, "Stop Claude", fill = C.failChip, tint = C.fail, onClick = onStop)
+            if (v.working && (draft.isNotBlank() || attachments.isNotEmpty()) && online)
+                IconBtn(Ic.stop, "Stop Claude", fill = C.failChip, tint = C.fail, onClick = onStop)
+            if (more != null || settings != null) IconBtn(Ic.settings, if (expanded) "Hide thread tools" else "Thread tools and settings", tint = if (expanded) C.accent else C.hi) {
+                if (expanded) closeTools() else tools = true
+            }
         }
         Notice(notice)
         Notice(error)
-        if (more != null) ThreadMoreBar(more, morePane, now, online, rewinding, onMorePane, onRewind, onChanges)
+        if (expanded) Column(Modifier.heightIn(max = 300.dp).verticalScroll(rememberScrollState())) {
+            if (settings != null) ThreadSettingsBar(settings, settingsOpen, onSettingsOpen, onSetting)
+            if (more != null) ThreadMoreBar(more, morePane, now, online, rewinding, onMorePane, onRewind, onChanges)
+        } else if (!more?.waiting.isNullOrEmpty()) Notice(more.waiting, C.accent)
         if (leaving) ConfirmBar("Leave without sending?", "What you typed has not been sent. It is kept as a draft in this thread.", "Leave", cancel = "Stay", onCancel = onStay, onConfirm = onLeave)
         // the conversation has its own clipped place between the head and the message box: nothing of it shows through either
         LazyColumn(Modifier.weight(1f).fillMaxWidth().clipToBounds(), state = list, contentPadding = PaddingValues(top = 8.dp, bottom = 8.dp)) {
@@ -434,7 +434,6 @@ fun ThreadScreen(
             }
             if (v.items.isEmpty() && v.asks.isEmpty() && loaded && !v.working) item(key = "none") { Empty("Nothing in this thread yet.") }
         }
-        if (settings != null) ThreadSettingsBar(settings, settingsOpen, onSettingsOpen, onSetting)
         Composer(draft, v.working, online, if (v.working) "Steer Claude…" else "Reply to Claude…", attachments, onDraft = onDraft, onSend = onSend, onAttach = onAttach, onRemove = onRemove, onStop = onStop, onQueue = onQueue, onInterrupt = onInterrupt)
     }
 }
@@ -811,7 +810,7 @@ fun LockedScreen(note: String = "", broken: Boolean = false, onUnlock: () -> Uni
 // the tabs under every list screen; Home carries how many things need you
 @Composable
 fun Tabs(counts: Counts, open: Int, onOpen: (Int) -> Unit) {
-    TabBar(listOf(NavTab("Home", Ic.home, counts.needs), NavTab("Threads", Ic.threads), NavTab("To-dos", Ic.todos), NavTab("Scheduled", Ic.clock)), open, onOpen)
+    TabBar(listOf(NavTab("Inbox", Ic.home, counts.needs), NavTab("Threads", Ic.threads), NavTab("To-dos", Ic.todos), NavTab("Scheduled", Ic.clock)), open, onOpen)
 }
 
 // each limit in its own colour: the session the accent, the week blue, a model's grey

@@ -242,6 +242,7 @@ contextBridge.exposeInMainWorld('api', {
   companionReply: (thread: string, text: string) => ipcRenderer.invoke('companion:reply', thread, text),
   companionOpen: (thread: string) => ipcRenderer.invoke('companion:open', thread),
   companionDismiss: (thread: string) => ipcRenderer.invoke('companion:dismiss', thread),
+  companionDrag: (dx: number, dy: number, end: boolean) => ipcRenderer.invoke('companion:drag', dx, dy, end),
   companionSize: (w: number, h: number) => ipcRenderer.invoke('companion:size', w, h),
   companionHide: () => ipcRenderer.invoke('companion:hide'),
   companionStopTask: (thread: string, task: string) => ipcRenderer.invoke('companion:stopTask', thread, task),

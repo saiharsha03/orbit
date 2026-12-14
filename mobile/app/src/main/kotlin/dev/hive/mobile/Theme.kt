@@ -1,11 +1,12 @@
 package dev.hive.mobile
 
 // The look, in one place: a near-black page with raised, rounded cards, Inter for text and Space Grotesk for titles
-// and numbers, one amber accent (the main button, the picked answer, "Needs you", the open tab) and colour for state
+// and numbers, one violet accent (the main button, the picked answer, "Needs you", the open tab) and colour for state
 // only (blue working, green done, red failed). The few parts every screen is made of live here too.
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -50,13 +51,13 @@ object C {
     val hi = Color(0xFFECEEF2)        // titles, values
     val ink = Color(0xFFC9CED8)       // body text
     val dim = Color(0xFF9AA1AE)       // labels, secondary text
-    val faint = Color(0xFF6C7382)     // placeholders, switched-off things
-    val accent = Color(0xFFF5B544)    // the one accent
-    val onAccent = Color(0xFF1A1305)
-    val accentBg = Color(0xFF2A2213)
-    val accentRule = Color(0xFF4A3A18)
-    val accentInk = Color(0xFFE9D2A6)
-    val askBg = Color(0xFF1A1710)
+    val faint = Color(0xFF919AAC)     // placeholders, switched-off things
+    val accent = Color(0xFFB6A3FF)    // the one accent
+    val onAccent = Color(0xFF181033)
+    val accentBg = Color(0xFF292244)
+    val accentRule = Color(0xFF534580)
+    val accentInk = Color(0xFFDAD1FF)
+    val askBg = Color(0xFF1D1930)
     val link = Color(0xFFC9CED8)      // quiet actions
     val work = Color(0xFF7AA7FF)      // working
     val wait = accent                 // needs you
@@ -165,12 +166,12 @@ fun Dot(color: Color, size: Dp = 9.dp) = Box(Modifier.size(size).background(colo
 @Composable
 fun Ico(icon: ImageVector, tint: Color = C.hi, size: Dp = 20.dp, modifier: Modifier = Modifier, desc: String? = null) = Icon(icon, contentDescription = desc, modifier = modifier.size(size), tint = tint)
 
-// a square icon button, 44 dp: raised and bordered, or filled with the accent for the screen's main action
+// a square icon button, 48 dp: raised and bordered, or filled with the accent for the screen's main action
 @Composable
 fun IconBtn(icon: ImageVector, desc: String, modifier: Modifier = Modifier, primary: Boolean = false, enabled: Boolean = true, fill: Color = C.raised, tint: Color = C.hi, shape: RoundedCornerShape = Sh.row, onClick: () -> Unit) {
     val on = primary && enabled
     Box(
-        modifier.size(44.dp).clip(shape).background(if (on) C.accent else fill, shape).then(if (on) Modifier else Modifier.border(1.dp, if (fill == C.raised) C.rule else C.navRule, shape))
+        modifier.size(48.dp).clip(shape).background(if (on) C.accent else fill, shape).then(if (on) Modifier else Modifier.border(1.dp, if (fill == C.raised) C.rule else C.navRule, shape))
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) { Ico(icon, if (on) C.onAccent else if (enabled) tint else C.faint, desc = desc) }
@@ -274,7 +275,7 @@ fun ListRow(
 @Composable
 fun Act(label: String, color: Color = C.hi, enabled: Boolean = true, onClick: () -> Unit) {
     val edge = if (color == C.fail) C.failRule2 else if (color == C.done) C.doneRule else C.rule2
-    Box(Modifier.heightIn(min = 36.dp).clip(Sh.well).border(1.dp, if (enabled) edge else C.rule, Sh.well).clickable(enabled = enabled, role = Role.Button, onClick = onClick).padding(horizontal = 12.dp), contentAlignment = Alignment.Center) {
+    Box(Modifier.heightIn(min = 48.dp).clip(Sh.well).border(1.dp, if (enabled) edge else C.rule, Sh.well).clickable(enabled = enabled, role = Role.Button, onClick = onClick).padding(horizontal = 12.dp), contentAlignment = Alignment.Center) {
         Text(label, style = T.action.copy(fontSize = 13.sp), color = if (enabled) color else C.faint, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
@@ -379,7 +380,7 @@ fun Segmented(options: List<Pair<String, String>>, picked: String, modifier: Mod
     Row(modifier.fillMaxWidth().padding(horizontal = Pad).background(C.raised, Sh.option).border(1.dp, C.rule, Sh.option).padding(4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
         options.forEach { (id, label) ->
             val on = id == picked
-            Box(Modifier.weight(1f).heightIn(min = 40.dp).clip(Sh.well).background(if (on) C.track else Color.Transparent, Sh.well).clickable(role = Role.Tab) { onPick(id) }.padding(horizontal = 6.dp), contentAlignment = Alignment.Center) {
+            Box(Modifier.weight(1f).heightIn(min = 48.dp).clip(Sh.well).background(if (on) C.accentBg else Color.Transparent, Sh.well).selectable(selected = on, role = Role.Tab) { onPick(id) }.padding(horizontal = 6.dp), contentAlignment = Alignment.Center) {
                 Text(label, style = T.note.copy(fontWeight = if (on) FontWeight.SemiBold else FontWeight.Medium), color = if (on) C.hi else C.dim, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
@@ -413,15 +414,15 @@ data class NavTab(val name: String, val icon: ImageVector, val count: Int = 0)
 
 @Composable
 fun TabBar(tabs: List<NavTab>, open: Int, onOpen: (Int) -> Unit) {
-    Box(Modifier.fillMaxWidth().background(C.bg).padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 12.dp)) {
-        Row(Modifier.fillMaxWidth().height(68.dp).clip(Sh.bar).background(C.raised, Sh.bar).border(1.dp, C.navRule, Sh.bar)) {
+    Box(Modifier.fillMaxWidth().background(C.bg).padding(top = 4.dp)) {
+        Row(Modifier.fillMaxWidth().heightIn(min = 68.dp).background(C.raised)) {
             tabs.forEachIndexed { i, t ->
                 val on = i == open
                 val tint = if (on) C.accent else C.dim
-                Column(Modifier.weight(1f).fillMaxHeight().clickable(role = Role.Tab) { onOpen(i) }, verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically), horizontalAlignment = Alignment.CenterHorizontally) {
+                Column(Modifier.weight(1f).heightIn(min = 68.dp).selectable(selected = on, role = Role.Tab) { onOpen(i) }, verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically), horizontalAlignment = Alignment.CenterHorizontally) {
                     Box {
-                        Ico(t.icon, tint, 22.dp)
-                        if (t.count > 0) Text(if (t.count > 9) "9+" else t.count.toString(), Modifier.align(Alignment.TopEnd).offset(x = 10.dp, y = (-5).dp).defaultMinSize(minWidth = 16.dp).background(C.accent, CircleShape).padding(horizontal = 4.dp),
+                        Ico(t.icon, tint, 22.dp, Modifier.background(if (on) C.accentBg else Color.Transparent, Sh.pill).padding(horizontal = 16.dp, vertical = 4.dp))
+                        if (t.count > 0) Text(if (t.count > 9) "9+" else t.count.toString(), Modifier.align(Alignment.TopEnd).offset(x = 1.dp, y = (-2).dp).defaultMinSize(minWidth = 16.dp).background(C.accent, CircleShape).padding(horizontal = 4.dp),
                             style = T.state.copy(fontSize = 10.sp, lineHeight = 16.sp, color = C.onAccent, textAlign = androidx.compose.ui.text.style.TextAlign.Center))
                     }
                     Text(t.name, style = T.label.copy(fontSize = 11.sp, lineHeight = 14.sp, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Medium), color = tint, maxLines = 1)

@@ -254,7 +254,8 @@ const RailList = memo(function RailList({ live, focus, shown }: { live: { waitin
     if (archiveView) return sessions ?? []
     return (sessions ?? []).filter((s) => !liveIds.has(s.id) && !teamIds.has(s.id) && !continues.has(s.id))
   }, [sessions, liveIds, archiveView, teamIds, continues])
-  const sections = useMemo(() => buildSections(savedRows, states, now, '', archiveView, groupBy, watcherIds, dependabotIds), [savedRows, states, now, archiveView, groupBy, watcherIds, dependabotIds])
+  const [query, setQuery] = useState('')
+  const sections = useMemo(() => buildSections(savedRows, states, now, archiveView ? '' : query, archiveView, groupBy, watcherIds, dependabotIds), [savedRows, states, now, query, archiveView, groupBy, watcherIds, dependabotIds])
   const archived = useMemo(() => (sessions ?? []).filter((s) => states[s.id]?.archivedAt).length, [sessions, states])
   const shownOf = useCallback((sec: Section<SessionInfo>) => (more.has(sec.key) || sec.items.length <= CAP ? sec.items : sec.items.slice(0, CAP)), [more])
   const order = useMemo(() => sections.flatMap((sec) => (isFolded(sec) ? [] : shownOf(sec).map((s) => s.id))), [sections, isFolded, shownOf])
@@ -385,11 +386,24 @@ const RailList = memo(function RailList({ live, focus, shown }: { live: { waitin
   }
   const teamsWaiting = teams.filter((g) => g.rows.some((x) => x.kind === 'live' && x.row.state === 'waiting'))
   const teamsWorking = teams.filter((g) => !teamsWaiting.includes(g) && g.working > 0)
-  const teamsIdle = teams.filter((g) => !teamsWaiting.includes(g) && !teamsWorking.includes(g))
+  const teamsIdle = teams.filter((g) => !teamsWaiting.includes(g) && !teamsWorking.includes(g) && g.roster.name.toLowerCase().includes(query.trim().toLowerCase()))
+  const jump = (section: string) => {
+    const target = box.current?.querySelector<HTMLElement>(`[data-testid="section-${section}"]`)
+    target?.scrollIntoView({ block: 'start' })
+    target?.querySelector<HTMLElement>('button, [tabindex="0"]')?.focus({ preventScroll: true })
+  }
 
   const recentSecs = sections.filter((s) => s.key !== 'archived')
   const recentCount = recentSecs.reduce((n, s) => n + s.items.length, 0) + teamsIdle.length
   return (
+    <>
+    {!archiveView && (live.waiting.length > 0 || live.working.length > 0) && (
+      <nav className="rail-jump" aria-label="Jump to threads">
+        {live.waiting.length > 0 && <button className="attention" onClick={() => jump('waiting')}>Needs you <b>{live.waiting.length}</b></button>}
+        {live.working.length > 0 && <button onClick={() => jump(workingRows.length || teamsWorking.length ? 'working' : 'waiting')}>Working <b>{live.working.length}</b></button>}
+        <button onClick={() => jump('recent')}>Recent</button>
+      </nav>
+    )}
     <div className="rail-list" ref={box} onKeyDown={rowKeys}>
       {ids.length > 0 && (
         <div className="rail-bulk" data-testid="bulk">
@@ -431,11 +445,17 @@ const RailList = memo(function RailList({ live, focus, shown }: { live: { waitin
         <div data-testid="section-recent">
           <div className="rail-gh"><span>Recent</span>
             <span className="rail-head">
-              <button className={groupBy === 'date' ? 'on' : ''} onClick={() => setGroupBy('date')} aria-pressed={groupBy === 'date'} data-testid="threads-group-date">date</button>
-              <button className={groupBy === 'project' ? 'on' : ''} onClick={() => setGroupBy('project')} aria-pressed={groupBy === 'project'} data-testid="threads-group-project">project</button>
+              <button className={groupBy === 'date' ? 'on' : ''} onClick={() => setGroupBy('date')} aria-pressed={groupBy === 'date'} data-testid="threads-group-date">Date</button>
+              <button className={groupBy === 'project' ? 'on' : ''} onClick={() => setGroupBy('project')} aria-pressed={groupBy === 'project'} data-testid="threads-group-project">Project</button>
               <span className="n">{recentCount}</span>
             </span>
           </div>
+          <label className="recent-filter">
+            <i className="codicon codicon-search" aria-hidden />
+            <input type="search" placeholder="Filter recent threads" aria-label="Filter recent threads by title or project" value={query}
+              onChange={(e) => { setQuery(e.target.value); clearPicked() }}
+              onKeyDown={(e) => { if (e.key === 'Escape' && query) { e.stopPropagation(); setQuery('') } }} />
+          </label>
           {!sessions && <div className="rail-sub">Reading threads</div>}
           {teamsIdle.map(teamBlock)}
           {recentSecs.map((sec) => {
@@ -451,7 +471,7 @@ const RailList = memo(function RailList({ live, focus, shown }: { live: { waitin
               </div>
             )
           })}
-          {sessions && !recentCount && <div className="rail-sub">No saved threads yet.</div>}
+          {sessions && !recentCount && <div className="rail-sub">{query.trim() ? 'No matching threads.' : 'No saved threads yet.'}</div>}
           {archived > 0 && <button className="rail-more" onClick={() => setArchiveView(true)} data-testid="archive-view">Archived ({archived})</button>}
         </div>
       </>)}
@@ -468,5 +488,6 @@ const RailList = memo(function RailList({ live, focus, shown }: { live: { waitin
         </Confirm>
       )}
     </div>
+    </>
   )
 })

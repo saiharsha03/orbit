@@ -4,6 +4,19 @@ All notable changes to Orbit (called Hive until 2.0) are documented here. The fo
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [6.2.0] - 2026-12-14
+
+### Added
+
+- Drag Orbie by its face to move it. Click to open the panel and choose Iris, Lagoon, Peach or Sky. Orbit remembers your color and position.
+- Jump to threads that need you, working threads or recent conversations from the sidebar. Filter recent threads by title or project.
+- On Android, filter threads by All, Active or Drafts.
+
+### Changed
+
+- The phone opens to a compact Inbox with questions, replies and failed turns near the top. Tap the working count to jump to active threads. Thread tools and settings share a single button.
+- Larger touch targets, a violet accent and clearer tab selection on Android. On desktop, the active tab, selected thread and focused message box stand out more clearly.
+
 ## [6.1.0] - 2026-12-09
 
 ### Added

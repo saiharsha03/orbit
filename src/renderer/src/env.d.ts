@@ -231,6 +231,7 @@ interface Window {
     companionReply: (thread: string, text: string) => Promise<string>
     companionOpen: (thread: string) => Promise<void>
     companionDismiss: (thread: string) => Promise<void>
+    companionDrag: (dx: number, dy: number, end: boolean) => Promise<void>
     companionSize: (w: number, h: number) => Promise<void>
     companionHide: () => Promise<void>
     companionStopTask: (thread: string, task: string) => Promise<boolean>

@@ -57,10 +57,29 @@ function Need({ n, refresh }: { n: PhoneNeed; refresh: () => void }) {
   )
 }
 
+const colors = { Iris: '#b6a3ff', Lagoon: '#61e3cc', Peach: '#ffac88', Sky: '#82caff' }
+type ColorName = keyof typeof colors
+
 export function Companion() {
   const [s, setS] = useState<CompanionView>(EMPTY)
   const [deploys, setDeploys] = useState<DeployWatcher[]>([])
   const [open, setOpen] = useState(false)
+  const [color, setColor] = useState<ColorName>(() => {
+    const saved = localStorage.getItem('orbie.color')
+    return saved && Object.hasOwn(colors, saved) ? saved as ColorName : 'Iris'
+  })
+  const drag = useRef<{ id: number; x: number; y: number; dx: number; dy: number; moved: boolean } | null>(null)
+  const skipClick = useRef(false)
+  const finishDrag = (e: React.PointerEvent<HTMLButtonElement>) => {
+    const d = drag.current
+    if (!d || e.pointerId !== d.id) return
+    drag.current = null
+    if (d.moved) {
+      skipClick.current = true
+      void window.api.companionDrag(d.dx, d.dy, true)
+      setHappy(Date.now())
+    }
+  }
   const root = useRef<HTMLDivElement>(null)
 
   // Orbie's speech bubble: a line from main (companionVoice.ts) while you are away from Orbit, shown for a while
@@ -147,7 +166,7 @@ export function Companion() {
   const face = <Orbie mood={mood} moons={s.working.length} weather={weather} rocket={rocket} stars={s.coming.length} drawn={said?.face} party={!!party} goal={goalsActive > 0} />
 
   return (
-    <div className={`cp ${open ? 'open' : ''}`} ref={root}>
+    <div className={`cp ${open ? 'open' : ''}`} ref={root} style={{ '--orbie-color': colors[color] } as React.CSSProperties}>
       {said && (
         <div className={`cp-say k-${said.kind}`} onClick={() => { setSaid(null); void window.api.companionOpen('') }} title="Open Orbit">
           <span>{said.line}</span>
@@ -155,7 +174,21 @@ export function Companion() {
       )}
       {!open && (
         <div className="cp-mini">
-          <button className="cp-mini-b" onClick={() => setOpen(true)} title={`${summary}. Click to open`} data-testid="companion-orbie">
+          <button className="cp-mini-b" aria-label={`Open Orbie. ${summary}`} title={`${summary}. Click to open or drag to move`}
+            onPointerDown={(e) => {
+              if (e.button !== 0 || !e.isPrimary) return
+              skipClick.current = false
+              e.currentTarget.setPointerCapture(e.pointerId)
+              drag.current = { id: e.pointerId, x: e.screenX, y: e.screenY, dx: window.innerWidth - e.clientX, dy: window.innerHeight - e.clientY, moved: false }
+            }}
+            onPointerMove={(e) => {
+              const d = drag.current
+              if (!d || d.id !== e.pointerId || (!d.moved && Math.hypot(e.screenX - d.x, e.screenY - d.y) < 5)) return
+              d.moved = true
+              void window.api.companionDrag(d.dx, d.dy, false)
+            }}
+            onPointerUp={finishDrag} onLostPointerCapture={finishDrag} onPointerCancel={finishDrag}
+            onClick={(e) => { if (!skipClick.current || e.detail === 0) setOpen(true) }} data-testid="companion-orbie">
             {face}
             {count > 0 && <span className={`cp-count ${s.needs.length ? (failed ? 'fail' : 'wait') : 'busy'}`} data-testid="companion-count">{count}</span>}
             {s.needs.length > 0 && s.working.length > 0 && <span className="cp-count cp-count2 busy" data-testid="companion-working">{s.working.length}</span>}
@@ -167,7 +200,17 @@ export function Companion() {
           <span className="cp-orbie">{face}</span>
           <span className="cp-sum">{summary}</span>
         </button>
-        <span className="cp-drag" />
+        <span className="cp-drag" title="Drag to move" />
+        <div className="cp-colors" role="group" aria-label="Orbie color">
+          {(Object.keys(colors) as ColorName[]).map((name) => (
+            <button key={name} aria-label={name} title={name} aria-pressed={name === color}
+              style={{ color: colors[name] }} onClick={() => {
+                setColor(name)
+                localStorage.setItem('orbie.color', name)
+                setHappy(Date.now())
+              }} />
+          ))}
+        </div>
         <button className="cp-ib" onClick={() => void window.api.companionVoice(!voice).then(setVoice)} title={voice ? 'Orbie tells you what happened while you are away from Orbit (Haiku writes the line). Click to mute' : 'Orbie is muted. Click to let it talk'}><i className={`codicon codicon-${voice ? 'comment' : 'comment-unresolved'} sm ${voice ? '' : 'cp-faint'}`} /></button>
         <button className="cp-ib" onClick={() => void window.api.companionOpen('')} title="Open Orbit"><i className="codicon codicon-link-external sm" /></button>
         <button className="cp-ib" onClick={() => setOpen(!open)} title={open ? 'Fold' : 'Open'}><i className={`codicon codicon-chevron-${open ? 'down' : 'up'} sm`} /></button>
