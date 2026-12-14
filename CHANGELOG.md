@@ -4,6 +4,12 @@ All notable changes to Orbit (called Hive until 2.0) are documented here. The fo
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [6.2.1] - 2026-12-14
+
+### Changed
+
+- Updated the Claude Agent SDK bundled with Orbit desktop from 0.3.330 to 0.3.346. The Android app stays on 6.2.0.
+
 ## [6.2.0] - 2026-12-14
 
 ### Added
