@@ -35,8 +35,8 @@ android {
         applicationId = "dev.hive.mobile"
         minSdk = 29
         targetSdk = 35
-        versionCode = 20
-        versionName = "6.4.0"
+        versionCode = 21
+        versionName = "6.5.0"
     }
     buildFeatures { compose = true }
     // the screenshot tests draw the real screens on the JVM (Robolectric), so they need the app's resources (fonts)

@@ -4,6 +4,27 @@ All notable changes to Orbit (called Hive until 2.0) are documented here. The fo
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [6.5.0] - 2026-12-21
+
+### Added
+
+- Phone: a Latest button in a thread when you have scrolled up, one tap back to the newest message.
+- Phone: a thread you opened before shows at once when you go back to it, while it is read again.
+- The tray menu can put Orbie back in the corner.
+
+### Changed
+
+- The phone app has the desktop's colours: amber and neutral greys instead of violet.
+- A tab whose thread needs you shows the raised hand, which leaves room for its title.
+
+### Fixed
+
+- Phone: while the computer cannot be reached, the app says so instead of showing zeros and "No threads yet".
+
+### Removed
+
+- The All threads and Activity switch in the sidebar. It repeated what the list below it already shows.
+
 ## [6.4.0] - 2026-12-21
 
 ### Added

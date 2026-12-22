@@ -557,7 +557,7 @@ if (process.env.CALM) {
   await page.locator('[data-testid="tab"][data-id="t-ship"]').dragTo(page.locator('[data-testid="tab"][data-id="t-invoice"]')).catch(() => {})
   await page.waitForTimeout(300)
   await page.locator('[data-testid="tab"][data-id="t-invoice"]').click()
-  await tid('insp-files').click(); await tid('files-thread').click({ timeout: 1500 }).catch(() => {})
+  await tid('insp-files').click({ timeout: 1500 }).catch(() => {}); await tid('files-thread').click({ timeout: 1500 }).catch(() => {})
   await page.waitForTimeout(600)
   await page.getByText('billing', { exact: true }).first().click().catch(() => {})
   await page.waitForTimeout(400)
@@ -575,8 +575,10 @@ if (process.env.CALM) {
   process.exit(0)
 }
 
+// the inspector starts closed since 6.3: open it for the pictures of its tabs
+if (!(await tid('insp-changes').isVisible().catch(() => false))) await page.keyboard.press('Control+]')
 // a streaming reply changes its own pane only: count DOM changes in the other regions while 60 chunks arrive
-await tid('insp-files').click(); await tid('files-thread').click({ timeout: 1500 }).catch(() => {})
+await tid('insp-files').click({ timeout: 1500 }).catch(() => {}); await tid('files-thread').click({ timeout: 1500 }).catch(() => {})
 await page.waitForTimeout(800)
 await page.evaluate(() => {
   const w = window
@@ -637,9 +639,9 @@ await page.locator('[data-testid="tab"][data-id="t-invoice"]').click()
 await tid('insp-changes').click()
 await page.waitForTimeout(1200)
 await shot('X-insp-changes')
-await tid('insp-status').click()
+await tid('insp-rewind').click()
 await page.waitForTimeout(600)
-await shot('X-insp-status')
+await shot('X-insp-rewind')
 await page.locator('[data-testid="thread-row"]').first().click({ button: 'right' })
 await page.waitForTimeout(300)
 await shot('X-thread-menu')
@@ -651,7 +653,7 @@ await page.keyboard.press('Escape')
 
 // the editor beside the thread, Files in the inspector
 await page.locator('[data-testid="tab"][data-id="t-invoice"]').click()
-await tid('insp-files').click(); await tid('files-thread').click({ timeout: 1500 }).catch(() => {})
+await tid('insp-files').click({ timeout: 1500 }).catch(() => {}); await tid('files-thread').click({ timeout: 1500 }).catch(() => {})
 await page.waitForTimeout(600)
 await page.getByText('billing', { exact: true }).first().click().catch(() => {})
 await page.waitForTimeout(400)

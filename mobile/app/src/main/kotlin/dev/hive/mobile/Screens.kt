@@ -92,7 +92,8 @@ fun InboxScreen(
         }
         LazyColumn(Modifier.weight(1f).fillMaxWidth().clipToBounds(), state = list, contentPadding = PaddingValues(bottom = 12.dp)) {
             if (notice.isNotEmpty()) item(key = "notice") { Notice(notice) }
-            item(key = "activity") {
+            // nothing read yet: no numbers, rather than zeros that only mean "not known"
+            if (loaded || threads.isNotEmpty()) item(key = "activity") {
                 FlowRow(Modifier.fillMaxWidth().padding(horizontal = Pad), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Act("$nWorking working", C.work) {
                         if (working.isEmpty()) onThreads()
@@ -107,7 +108,7 @@ fun InboxScreen(
                     }
                 }
             }
-            if (!loaded && box.needs.isEmpty()) item { Empty("Checking for updates…") }
+            if (!loaded && box.needs.isEmpty()) item { Empty(if (notice.isEmpty()) "Checking for updates…" else "Your threads show up here once the computer is connected.") }
             if (box.needs.isNotEmpty()) item(key = "needs-head") { Group("Needs you", box.needs.size.toString(), C.accent) }
             if (box.needs.isEmpty() && loaded) item(key = "needs-none") {
                 Panel(tone = Tone.Done, pad = 14.dp) {
@@ -197,7 +198,7 @@ private val sectionNames = mapOf("watchers" to "Watchers", "pinned" to "Pinned",
 
 @Composable
 fun ThreadsScreen(
-    rows: List<ThreadRow>, now: Long, query: String = "", drafts: Set<String> = emptySet(), open: String = "", notice: String = "", canNew: Boolean = true,
+    rows: List<ThreadRow>, now: Long, query: String = "", drafts: Set<String> = emptySet(), open: String = "", notice: String = "", canNew: Boolean = true, loaded: Boolean = true,
     onQuery: (String) -> Unit = {}, onOpen: (String) -> Unit = {}, onNew: () -> Unit = {},
 ) {
     val q = query.trim()
@@ -242,7 +243,7 @@ fun ThreadsScreen(
                     }
                 }
             }
-            if (shown.isEmpty()) item(key = "none") { Empty(if (rows.isEmpty()) "No threads yet." else if (q.isNotEmpty()) "No matching threads." else if (filter == "drafts") "No unsent drafts." else "No active threads.") }
+            if (shown.isEmpty()) item(key = "none") { Empty(if (rows.isEmpty() && !loaded) (if (notice.isEmpty()) "Loading your threads…" else "Your threads show up here once the computer is connected.") else if (rows.isEmpty()) "No threads yet." else if (q.isNotEmpty()) "No matching threads." else if (filter == "drafts") "No unsent drafts." else "No active threads.") }
         }
     }
 }
@@ -410,7 +411,10 @@ fun ThreadScreen(
         if (leaving) ConfirmBar("Leave without sending?", "What you typed has not been sent. It is kept as a draft in this thread.", "Leave", cancel = "Stay", onCancel = onStay, onConfirm = onLeave)
         val keys = remember(v.items) { Read.keys(v.items) }
         // the conversation has its own clipped place between the head and the message box: nothing of it shows through either
-        LazyColumn(Modifier.weight(1f).fillMaxWidth().clipToBounds(), state = list, contentPadding = PaddingValues(top = 8.dp, bottom = 8.dp)) {
+        val scope = rememberCoroutineScope()
+        val away by remember(list) { derivedStateOf { val i = list.layoutInfo; list.canScrollForward && (i.visibleItemsInfo.lastOrNull()?.index ?: 0) < i.totalItemsCount - 2 } }
+        Box(Modifier.weight(1f).fillMaxWidth()) {
+        LazyColumn(Modifier.fillMaxSize().clipToBounds(), state = list, contentPadding = PaddingValues(top = 8.dp, bottom = 8.dp)) {
             items(v.items.size, key = { keys[it] }, contentType = { v.items[it].k }) { ItemRow(v.items[it]) }
             // the thread's running subagents, shells, workflows and Codex runs with their live line; Stop ends one
             if (v.tasks.isNotEmpty()) item(key = "tasks") {
@@ -437,6 +441,13 @@ fun ThreadScreen(
                 Row(Modifier.padding(horizontal = 20.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) { Dot(C.work); Text("Claude is on it", style = T.note) }
             }
             if (v.items.isEmpty() && v.asks.isEmpty() && loaded && !v.working) item(key = "none") { Empty("Nothing in this thread yet.") }
+        }
+        // scrolled up: one tap back to the newest message
+        if (away) Row(
+            Modifier.align(Alignment.BottomCenter).padding(bottom = 10.dp).heightIn(min = 44.dp).clip(Sh.pill).background(C.lift, Sh.pill).border(1.dp, C.rule2, Sh.pill)
+                .clickable(role = Role.Button) { scope.launch { list.scrollToItem(100_000) } }.padding(horizontal = 16.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) { Ico(Ic.down, C.hi, 16.dp); Text("Latest", style = T.action, color = C.hi) }
         }
         Composer(draft, v.working, online, if (v.working) "Steer Claude…" else "Reply to Claude…", attachments, onDraft = onDraft, onSend = onSend, onAttach = onAttach, onRemove = onRemove, onStop = onStop, onQueue = onQueue, onInterrupt = onInterrupt)
     }

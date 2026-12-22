@@ -13,6 +13,7 @@ import { TabMenu } from './TabMenu'
 import { tabsToClose, type TabCloseAction } from './tabs'
 import { State, type Tone } from './kit'
 import { live as liveStore } from './actions'
+import { Hand } from './Hand'
 import { liveLook } from './Rail'
 import type { LiveRow } from './background'
 
@@ -83,9 +84,11 @@ export function TabRow() {
             {/* a thread at work spins in its tab, so a tab you are not looking at still says it is running */}
             {w && w[1] === 'work' && !s.agent
               ? <i className="codicon codicon-loading codicon-modifier-spin tab-ic tab-busy" aria-label="Working" data-testid="tab-working" />
+              : w && w[1] === 'wait' && !s.agent
+                ? <span className="tab-ic tab-hand" title="Needs you" data-testid="tab-hand"><Hand size={15} title="Needs you" /></span>
               : <i className={`codicon codicon-${s.file ? 'file' : s.tool ? 'window' : s.agent ? 'hubot' : 'comment'} tab-ic`} aria-hidden />}
             <span className="tab-t">{s.title}</span>
-            {s.agent ? <AgentWord state={agents[id]?.state ?? 'running'} /> : w && (w[1] === 'wait' || w[1] === 'fail') && <State word={w[0]} tone={w[1]} />}
+            {s.agent ? <AgentWord state={agents[id]?.state ?? 'running'} /> : w && w[1] === 'fail' && <State word={w[0]} tone={w[1]} />}
             {dirty && <span className="tab-dirty" data-testid="tab-dirty">M</span>}
             <button className="tab-x" aria-label={`Close ${s.title}`} onClick={(e) => { e.stopPropagation(); onClose(id) }} data-testid={`tab-close-${id}`}>×</button>
           </div>

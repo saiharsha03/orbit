@@ -1059,6 +1059,13 @@ function setCompanion(on: boolean): void {
   else if (companionWin && !companionWin.isDestroyed()) companionWin.close()
   makeTrayMenu()
 }
+// from the tray, for an Orbie you cannot find or reach: shown again, in its first place
+function companionHome(): void {
+  const { right: _r, bottom: _b, ...rest } = companionPrefs()
+  uiSave('companion', rest)
+  if (companionOn()) placeCompanion(companionSize.w, companionSize.h)
+  else setCompanion(true)
+}
 const companionOn = () => !!companionWin && !companionWin.isDestroyed()
 // the pull requests the live threads opened and their checks, read again at most once a minute (gh is slow)
 let companionPrs: CompanionPr[] = []
@@ -1405,6 +1412,7 @@ function makeTrayMenu(): void {
   tray?.setContextMenu(Menu.buildFromTemplate([
     { label: `Open ${appName()}`, click: showWindow },
     { label: 'Companion', type: 'checkbox', checked: companionOn(), accelerator: 'Ctrl+Alt+O', click: () => setCompanion(!companionOn()) },
+    { label: 'Put Orbie back in the corner', click: companionHome },
     { type: 'separator' },
     { label: `Quit ${appName()}`, click: () => { quitting = true; app.quit() } },
   ]))

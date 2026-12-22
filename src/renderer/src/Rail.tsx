@@ -222,7 +222,6 @@ const RailList = memo(function RailList({ live, focus, shown }: { live: { waitin
   const isFolded = useCallback((sec: { key: string; fold?: boolean }) => folds[sec.key] ?? !!sec.fold, [folds])
   const flipFold = (sec: { key: string; fold?: boolean }) => setFolds((f) => { const n = { ...f, [sec.key]: !(f[sec.key] ?? !!sec.fold) }; setPref('threads.folds', n); return n })
   const [more, setMore] = useState<Set<string>>(new Set())
-  const [activityOnly, setActivityOnly] = useState(false)
   const [archiveView, setArchiveView] = useState(false)
   const [menu, setMenu] = useState<{ ids: string[]; x: number; y: number } | null>(null)
   const [picked, setPicked] = useState<Set<string>>(new Set())
@@ -260,7 +259,7 @@ const RailList = memo(function RailList({ live, focus, shown }: { live: { waitin
   const sections = useMemo(() => buildSections(savedRows, states, now, archiveView ? '' : query, archiveView, groupBy, watcherIds, dependabotIds), [savedRows, states, now, query, archiveView, groupBy, watcherIds, dependabotIds])
   const archived = useMemo(() => (sessions ?? []).filter((s) => states[s.id]?.archivedAt).length, [sessions, states])
   const shownOf = useCallback((sec: Section<SessionInfo>) => (more.has(sec.key) || sec.items.length <= CAP ? sec.items : sec.items.slice(0, CAP)), [more])
-  const order = useMemo(() => activityOnly ? [] : sections.flatMap((sec) => (isFolded(sec) ? [] : shownOf(sec).map((s) => s.id))), [sections, isFolded, shownOf, activityOnly])
+  const order = useMemo(() => sections.flatMap((sec) => (isFolded(sec) ? [] : shownOf(sec).map((s) => s.id))), [sections, isFolded, shownOf])
   const ids = useMemo(() => order.filter((id) => picked.has(id)), [order, picked])
   const byId = useMemo(() => new Map((sessions ?? []).map((s) => [s.id, s])), [sessions])
 
@@ -399,20 +398,11 @@ const RailList = memo(function RailList({ live, focus, shown }: { live: { waitin
   const recentCount = recentSecs.reduce((n, s) => n + s.items.length, 0) + teamsIdle.length
   return (
     <>
-    {!archiveView && (
-      <div className="thread-switch" role="group" aria-label="Thread view">
-        <button aria-pressed={!activityOnly} onClick={() => { setActivityOnly(false); box.current?.scrollTo(0, 0) }}>All threads</button>
-        <button aria-pressed={activityOnly} data-testid="activity-filter" onClick={() => { clearPicked(); setActivityOnly(true); box.current?.scrollTo(0, 0) }}>
-          <i className="codicon codicon-pulse" aria-hidden />Activity
-          {live.waiting.length > 0 && <b className="rail-hands" aria-label={`${live.waiting.length} need you`}><Hand size={12} />{live.waiting.length}</b>}
-        </button>
-      </div>
-    )}
     {!archiveView && (live.waiting.length > 0 || live.working.length > 0) && (
       <nav className="rail-jump" aria-label="Jump to threads">
         {live.waiting.length > 0 && <button className="attention" onClick={() => jump('waiting')}><Hand size={13} />Needs you <b>{live.waiting.length}</b></button>}
         {live.working.length > 0 && <button onClick={() => jump(workingRows.length || teamsWorking.length ? 'working' : 'waiting')}>Working <b>{live.working.length}</b></button>}
-        {!activityOnly && <button onClick={() => jump('recent')}>Recent</button>}
+        <button onClick={() => jump('recent')}>Recent</button>
       </nav>
     )}
     <div className="rail-list" ref={box} onKeyDown={rowKeys}>
@@ -452,16 +442,8 @@ const RailList = memo(function RailList({ live, focus, shown }: { live: { waitin
             {completedRows.map((r) => liveRow(r, { done: true }))}
           </div>
         )}
-        <AgentRows focus={focus} activeOnly={activityOnly} />
-        {activityOnly && !live.waiting.length && !live.working.length && !pausedRows.length && !completedRows.length && (
-          <div className="activity-empty">
-            <i className="codicon codicon-check" aria-hidden />
-            <strong>No active threads</strong>
-            <span>Replies, running work and completed goals appear here.</span>
-            <button onClick={() => setActivityOnly(false)}>Show all threads</button>
-          </div>
-        )}
-        {!activityOnly && <div data-testid="section-recent">
+        <AgentRows focus={focus} />
+        <div data-testid="section-recent">
           <div className="rail-gh"><span>Recent</span>
             <span className="rail-head">
               <button className={groupBy === 'date' ? 'on' : ''} onClick={() => setGroupBy('date')} aria-pressed={groupBy === 'date'} data-testid="threads-group-date">Date</button>
@@ -497,7 +479,7 @@ const RailList = memo(function RailList({ live, focus, shown }: { live: { waitin
           })}
           {sessions && !recentCount && <div className="rail-sub">{query.trim() ? 'No matching threads.' : 'No saved threads yet.'}</div>}
           {archived > 0 && <button className="rail-more" onClick={() => setArchiveView(true)} data-testid="archive-view">Archived ({archived})</button>}
-        </div>}
+        </div>
       </>)}
       {menu && <ThreadMenu ids={menu.ids} states={states} x={menu.x} y={menu.y} onClose={() => setMenu(null)} onDone={clearPicked} onRetire={(kind, targets) => void retire(kind, targets)} title={menu.ids.length === 1 ? byId.get(menu.ids[0])?.title : undefined} onRename={rename} />}
       {retiring && (

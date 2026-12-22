@@ -1,7 +1,7 @@
 package dev.hive.mobile
 
 // The look, in one place: a near-black page with raised, rounded cards, Inter for text and Space Grotesk for titles
-// and numbers, one violet accent (the main button, the picked answer, "Needs you", the open tab) and colour for state
+// and numbers, the desktop's amber as the one accent (the main button, the picked answer, "Needs you", the open tab) and colour for state
 // only (blue working, green done, red failed). The few parts every screen is made of live here too.
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -34,31 +34,31 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-// the design's tokens, as the redesign gives them
+// the same greys, amber and state colours as the desktop's dark theme (themes.css)
 object C {
-    val bg = Color(0xFF0B0D12)        // the page, code boxes
-    val side = Color(0xFF0B0D12)      // wells inside a card
-    val raised = Color(0xFF14171F)    // cards, the tab bar, the message box
-    val lift = Color(0xFF1C2029)      // quiet buttons, the current row
-    val band = Color(0xFF1C2029)      // your own messages
-    val sel = Color(0xFF1C2029)       // the selected row
-    val track = Color(0xFF262B36)     // meter tracks, the selected segment
-    val rule = Color(0xFF262B36)      // card borders
-    val rule2 = Color(0xFF3A4152)     // button and input borders
-    val line = Color(0xFF1F2430)      // the line between two rows of one card
-    val headRule = Color(0xFF1C2029)  // under a screen's head
-    val navRule = Color(0xFF2A3040)   // the tab bar and the message box
-    val hi = Color(0xFFECEEF2)        // titles, values
-    val ink = Color(0xFFC9CED8)       // body text
-    val dim = Color(0xFF9AA1AE)       // labels, secondary text
-    val faint = Color(0xFF919AAC)     // placeholders, switched-off things
-    val accent = Color(0xFFB6A3FF)    // the one accent
-    val onAccent = Color(0xFF181033)
-    val accentBg = Color(0xFF292244)
-    val accentRule = Color(0xFF534580)
-    val accentInk = Color(0xFFDAD1FF)
-    val askBg = Color(0xFF1D1930)
-    val link = Color(0xFFC9CED8)      // quiet actions
+    val bg = Color(0xFF121314)        // the page, code boxes
+    val side = Color(0xFF121314)      // wells inside a card
+    val raised = Color(0xFF191A1B)    // cards, the tab bar, the message box
+    val lift = Color(0xFF242526)      // quiet buttons, the current row
+    val band = Color(0xFF242526)      // your own messages
+    val sel = Color(0xFF242526)       // the selected row
+    val track = Color(0xFF2F3031)     // meter tracks, the selected segment
+    val rule = Color(0xFF2A2B2C)      // card borders
+    val rule2 = Color(0xFF454647)     // button and input borders
+    val line = Color(0xFF232425)      // the line between two rows of one card
+    val headRule = Color(0xFF242526)  // under a screen's head
+    val navRule = Color(0xFF2F3031)   // the tab bar and the message box
+    val hi = Color(0xFFEDEDED)        // titles, values
+    val ink = Color(0xFFCCCCCC)       // body text
+    val dim = Color(0xFFA3A3A3)       // labels, secondary text
+    val faint = Color(0xFF999999)     // placeholders, switched-off things
+    val accent = Color(0xFFF5B544)    // the one accent
+    val onAccent = Color(0xFF1A1305)
+    val accentBg = Color(0xFF3A2E16)
+    val accentRule = Color(0xFF6B5426)
+    val accentInk = Color(0xFFE9D2A6)
+    val askBg = Color(0xFF27251F)
+    val link = Color(0xFFCCCCCC)      // quiet actions
     val work = Color(0xFF7AA7FF)      // working
     val wait = accent                 // needs you
     val fail = Color(0xFFFF8A7A)      // failed, nearly out
@@ -73,9 +73,9 @@ object C {
     val doneChip = Color(0xFF1B3326)
     val doneInk = Color(0xFF9BC4AE)
     val hold = accentInk              // paused, retrying
-    val heroTop = Color(0xFF1A2033)
-    val heroBottom = Color(0xFF12151D)
-    val heroRule = Color(0xFF232838)
+    val heroTop = Color(0xFF242526)
+    val heroBottom = Color(0xFF191A1B)
+    val heroRule = Color(0xFF2F3031)
     // the limit meters: the session in the accent, the week in blue, a model's in grey
     val limit5h = accent
     val limit7d = work

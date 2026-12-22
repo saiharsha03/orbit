@@ -110,6 +110,7 @@ class ScreensTest {
         asks = listOf(Ask("a1", listOf(Question("Promote ledger-web 4.18 to prod?", "", listOf(Choice("Promote now", ""), Choice("Wait for the freeze, promote at 14:00", ""), Choice("Show me the 14 commits first", "")), false)))),
     )
 
+    @Test fun threadUp() = shot("thread-up") { ThreadScreen(shipThread.copy(items = List(6) { shipThread.items }.flatten()), folder = "ledger-web", list = androidx.compose.foundation.lazy.rememberLazyListState(), onAttach = {}) }
     @Test fun thread() = shot("thread") { ThreadScreen(shipThread, draft = "", folder = "ledger-web", onAttach = {}) }
     private val more = ThreadMore(112_000, 1_000_000, "Waiting on a review: Reviewer: check the retry path",
         listOf(Work("t1", "Subagent", true, "Reviewer: check the retry path", "Reading billing/webhooks.py", 1_700_000_000_000, 48_000, "reviewer", "claude-fable-5-2", "Review the retry change in billing/invoice.py for races and missing tests."),
@@ -251,5 +252,6 @@ class ScreensTest {
         Box(Modifier.size(108.dp).background(Color(0xFF14161A))) { Image(painterResource(R.drawable.ic_launcher_foreground), contentDescription = null, modifier = Modifier.fillMaxSize()) }
     }
 
-    @Test fun offline() = shot("inbox-offline", 0) { InboxScreen(Inbox(), now, notice = "The computer is offline (Orbit is closed or asleep).") }
+    @Test fun offline() = shot("inbox-offline", 0) { InboxScreen(Inbox(), now, notice = "The computer is offline (Orbit is closed or asleep).", loaded = false, link = "Desk offline", linkColor = C.faint) }
+    @Test fun threadsOffline() = shot("threads-offline", 1) { ThreadsScreen(emptyList(), now, notice = "The computer is offline (Orbit is closed or asleep).", loaded = false) }
 }

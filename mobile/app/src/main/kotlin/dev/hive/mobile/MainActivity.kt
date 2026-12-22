@@ -59,6 +59,18 @@ object Drafts {
     fun clear() { text.clear(); pending.clear(); newFolder = "" }
 }
 
+// The threads opened since the app was unlocked, as last read, so going back to one shows it at once while it is read
+// again. Only in memory, and gone when the app locks. Without what can be acted on: a question or a running task from
+// before may be over by now.
+object Seen {
+    private val views = object : LinkedHashMap<String, ThreadView>(16, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, ThreadView>?) = size > 12
+    }
+    operator fun get(id: String): ThreadView? = views[id]
+    fun keep(id: String, v: ThreadView) { views[id] = v.copy(asks = emptyList(), tasks = emptyList()) }
+    fun clear() = views.clear()
+}
+
 class MainActivity : FragmentActivity() {
     private val unlocked = mutableStateOf(false)
     private val lockNote = mutableStateOf("") // why the app did not open
@@ -123,6 +135,7 @@ class MainActivity : FragmentActivity() {
     private fun lock() {
         unlocked.value = false
         Vault.lock()
+        Seen.clear()
         Relay.stop()
     }
 
@@ -149,6 +162,7 @@ class MainActivity : FragmentActivity() {
         Relay.stop()
         Vault.clear(this)
         Drafts.clear()
+        Seen.clear()
         broken.value = false
         unlock()
     }
@@ -290,12 +304,13 @@ private fun App(openThread: MutableState<String?>, openPane: MutableState<String
     var boxLoaded by remember { mutableStateOf(false) }
     var boxError by remember { mutableStateOf("") }
     var rows by remember { mutableStateOf<List<ThreadRow>>(emptyList()) }
+    var rowsLoaded by remember { mutableStateOf(false) }
     var rowsError by remember { mutableStateOf("") }
     val reloadBox = rememberLoader(paired, every = { 15_000L }) {
         if (!paired) return@rememberLoader
         // both at once: one after the other is two trips to the computer before the lists are there
         coroutineScope {
-            launch { rowsError = attempt { rows = Read.threads(Relay.ask("threads")) } }
+            launch { rowsError = attempt { rows = Read.threads(Relay.ask("threads")); rowsLoaded = true } }
             boxError = attempt {
                 box = Read.inbox(Relay.ask("inbox"))
                 boxLoaded = true
@@ -328,7 +343,7 @@ private fun App(openThread: MutableState<String?>, openPane: MutableState<String
                 when (tab) {
                     0 -> InboxRoute(box, boxLoaded, listOf(notice, boxError).filter { it.isNotEmpty() }.joinToString(" "), rows, limits, state, openThread.value ?: "", open, reloadBox,
                         onMore = { toPane("more") }, onUsage = { toPane("usage") }, onThreads = { tab = 1 }, onRunning = { toPane("running") })
-                    1 -> ThreadsRoute(rows, listOf(notice, rowsError).filter { it.isNotEmpty() }.joinToString(" "), online, openThread.value ?: "", open, onNew = { toPane("new") })
+                    1 -> ThreadsRoute(rows, rowsLoaded, listOf(notice, rowsError).filter { it.isNotEmpty() }.joinToString(" "), online, openThread.value ?: "", open, onNew = { toPane("new") })
                     2 -> TodosRoute(notice, null)
                     else -> ScheduledRoute(notice, "runWake" in can, limits, open, reloadBox, onUsage = { toPane("usage") })
                 }
@@ -348,6 +363,7 @@ private fun App(openThread: MutableState<String?>, openPane: MutableState<String
             "worklog" -> WorkLogRoute(notice, back)
             "settings" -> SettingsRoute(notice, online, "quiet" in can, back, onUnpaired = { told ->
                 Drafts.clear()
+                Seen.clear()
                 closeDetail()
                 tab = 0
                 pairNote = if (told) "" else "Orbit on the computer could not be told. Unpair there too: Settings, General, Phone app."
@@ -430,18 +446,19 @@ private fun InboxRoute(box: Inbox, loaded: Boolean, notice: String, threads: Lis
 }
 
 @Composable
-private fun ThreadsRoute(rows: List<ThreadRow>, notice: String, online: Boolean, open: String, onOpen: (String) -> Unit, onNew: () -> Unit) {
+private fun ThreadsRoute(rows: List<ThreadRow>, loaded: Boolean, notice: String, online: Boolean, open: String, onOpen: (String) -> Unit, onNew: () -> Unit) {
     val now = rememberNow()
     var query by rememberSaveable { mutableStateOf("") }
     val drafts = Drafts.text.filter { it.value.isNotBlank() }.keys
-    ThreadsScreen(rows, now, query, drafts, open, notice, canNew = online, onQuery = { query = it }, onOpen = onOpen, onNew = onNew)
+    ThreadsScreen(rows, now, query, drafts, open, notice, canNew = online, loaded = loaded, onQuery = { query = it }, onOpen = onOpen, onNew = onNew)
 }
 
 @Composable
 private fun ThreadRoute(id: String, notice: String, online: Boolean, can: Collection<String>, folder: String, onBack: () -> Unit) {
     val scope = rememberCoroutineScope()
-    var v by remember { mutableStateOf(ThreadView()) }
-    var loaded by remember { mutableStateOf(false) }
+    val before = remember { Seen[id] }
+    var v by remember { mutableStateOf(before ?: ThreadView()) }
+    var loaded by remember { mutableStateOf(before != null) }
     var err by remember { mutableStateOf("") }
     var leaving by remember { mutableStateOf(false) }
     var sentAsks by remember { mutableStateOf(emptySet<String>()) }
@@ -459,7 +476,7 @@ private fun ThreadRoute(id: String, notice: String, online: Boolean, can: Collec
         }
     }
     val draft = Drafts.text[id] ?: ""
-    val list = rememberLazyListState()
+    val list = rememberLazyListState(before?.items?.size ?: 0)
     // follow the end on the first load, after a send, and while the reader is already at the bottom; not when scrolled up
     var follow by remember { mutableStateOf(true) }
     val back: () -> Unit = { if (draft.isNotBlank() && !leaving) leaving = true else { leaving = false; onBack() } }
@@ -475,6 +492,7 @@ private fun ThreadRoute(id: String, notice: String, online: Boolean, can: Collec
             val seen = list.layoutInfo
             if ((seen.visibleItemsInfo.lastOrNull()?.index ?: -1) >= seen.totalItemsCount - 2) follow = true
             v = Read.thread(t)
+            Seen.keep(id, v)
             outgoing = Read.settle(v, outgoing, System.currentTimeMillis())
             loaded = true
         }

@@ -78,6 +78,9 @@ object Ic {
     val play = icon("M7 4.5v15l12-7.5z")
 }
 
+// Orbie keeps its own violet (Iris, as on the desktop), whatever the accent is
+private val iris = Color(0xFFB6A3FF)
+
 // Orbie: the planet with its face, a tilted ring and two sparkles, and one blue moon per working thread (three at
 // most), as the redesign draws it (a 150 grid).
 @Composable
@@ -88,10 +91,10 @@ fun Orbie(size: Dp = 132.dp, moons: Int = 0) {
     val smile = androidx.compose.runtime.remember { PathParser().parsePathString("M65 86q10 8 20 0").toPath() }
     Canvas(Modifier.size(size).semantics { contentDescription = words }) {
         scale(this.size.width / 150f, pivot = Offset.Zero) {
-            drawPath(spark1, C.accent, alpha = 0.8f)
+            drawPath(spark1, iris, alpha = 0.8f)
             drawPath(spark2, C.hi, alpha = 0.7f)
             rotate(-16f, pivot = Offset(75f, 78f)) { drawOval(Color(0xFF8876D9), topLeft = Offset(7f, 54f), size = Size(136f, 48f), style = Stroke(1.5f)) }
-            drawCircle(C.accent, 34f, Offset(75f, 76f))
+            drawCircle(iris, 34f, Offset(75f, 76f))
             drawCircle(Color(0xFFEDE5FF), 34f, Offset(75f, 76f), alpha = 0.5f, style = Stroke(2f))
             drawOval(C.bg, topLeft = Offset(58.5f, 66f), size = Size(9f, 12f))
             drawOval(C.bg, topLeft = Offset(82.5f, 66f), size = Size(9f, 12f))
