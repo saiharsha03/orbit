@@ -137,7 +137,8 @@ fun InboxScreen(
                     }
                 } else Panel(tone = Tone.Ask, picked = n.thread == open, onClick = { onOpen(n.thread) }) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(n.title + " · " + (if (n.askId.isNotEmpty()) "question" else "waiting"), Modifier.weight(1f), style = T.note, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Ico(Ic.hand, C.wait, 16.dp, desc = "Needs you")
+                        Text(n.title, Modifier.weight(1f).padding(start = 8.dp), style = T.note, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text(Words.age(n.at, now), Modifier.padding(start = 10.dp), style = T.label, maxLines = 1)
                     }
                     Text(n.question.ifEmpty { n.note }, style = T.question, maxLines = 4, overflow = TextOverflow.Ellipsis)
@@ -237,7 +238,7 @@ fun ThreadsScreen(
                         // a pending wake-up or auto-continue takes the place of the age; a thread with unsent text says so
                         val due = when { t.continues > 0 -> "Continues " + Words.clock(t.continues, now); t.wakes > 0 -> "Wakes " + Words.clock(t.wakes, now); else -> "" }
                         ListRow(t.title, meta = if (t.id in drafts) "Draft" else Words.age(t.updated, now), on = t.id == open, metaWord = due, metaColor = if (t.continues > 0) C.hold else C.dim,
-                            note = listOf(t.folder, t.note).filter { it.isNotEmpty() }.joinToString(" · "), badge = badge, oneLine = true, onClick = { onOpen(t.id) })
+                            note = listOf(t.folder, t.note).filter { it.isNotEmpty() }.joinToString(" · "), badge = badge, hand = t.state == "waiting", oneLine = true, onClick = { onOpen(t.id) })
                     }
                 }
             }
@@ -391,8 +392,10 @@ fun ThreadScreen(
         val closeTools = { tools = false; onMorePane(""); onSettingsOpen("") }
         androidx.activity.compose.BackHandler(enabled = expanded) { closeTools() }
         Head(v.title.ifEmpty { if (loaded) "Thread" else "Opening" }, onBack = onBack, subtitle = folder) {
-            if (v.asks.isNotEmpty()) Pill("Needs you", C.accent) else if (v.working) Pill("Working", C.work)
-            if (v.working && (draft.isNotBlank() || attachments.isNotEmpty()) && online)
+            val stop = v.working && (draft.isNotBlank() || attachments.isNotEmpty()) && online
+            if (v.asks.isNotEmpty()) Ico(Ic.hand, C.wait, 22.dp, desc = "Needs you")
+            else if (v.working && !stop) Pill("Working", C.work) // beside Stop it would only squeeze the title
+            if (stop)
                 IconBtn(Ic.stop, "Stop Claude", fill = C.failChip, tint = C.fail, onClick = onStop)
             if (more != null || settings != null) IconBtn(Ic.settings, if (expanded) "Hide thread tools" else "Thread tools and settings", tint = if (expanded) C.accent else C.hi) {
                 if (expanded) closeTools() else tools = true
@@ -405,9 +408,10 @@ fun ThreadScreen(
             if (more != null) ThreadMoreBar(more, morePane, now, online, rewinding, onMorePane, onRewind, onChanges)
         } else if (!more?.waiting.isNullOrEmpty()) Notice(more.waiting, C.accent)
         if (leaving) ConfirmBar("Leave without sending?", "What you typed has not been sent. It is kept as a draft in this thread.", "Leave", cancel = "Stay", onCancel = onStay, onConfirm = onLeave)
+        val keys = remember(v.items) { Read.keys(v.items) }
         // the conversation has its own clipped place between the head and the message box: nothing of it shows through either
         LazyColumn(Modifier.weight(1f).fillMaxWidth().clipToBounds(), state = list, contentPadding = PaddingValues(top = 8.dp, bottom = 8.dp)) {
-            items(v.items) { ItemRow(it) }
+            items(v.items.size, key = { keys[it] }, contentType = { v.items[it].k }) { ItemRow(v.items[it]) }
             // the thread's running subagents, shells, workflows and Codex runs with their live line; Stop ends one
             if (v.tasks.isNotEmpty()) item(key = "tasks") {
                 Panel(pad = 6.dp, gap = 0.dp) {

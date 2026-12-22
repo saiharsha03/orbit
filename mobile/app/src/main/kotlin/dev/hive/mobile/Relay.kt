@@ -1,13 +1,15 @@
 package dev.hive.mobile
 
-// The connection to Orbit through the relay, owned here and nowhere else: one WebSocket while the app is on screen and
-// unlocked (start / stop, called by the activity), reconnecting by itself with a growing wait, requests matched to
+// The connection to Orbit through the relay, owned here and nowhere else: one WebSocket while the app is unlocked, kept
+// for the two minutes until it locks when it leaves the screen (start / stop, called by the activity), reconnecting by itself with a growing wait, requests matched to
 // replies by rid, and the computer's online state. Notifications that arrive here are shown like pushed ones.
 //
 // The relay is not trusted: "online" is only believed once Orbit itself has answered (a sealed reply), a frame too
 // long to be Orbit's is never parsed, and a refused sign-in (401, or the relay's 4401 close) means this phone is no
 // longer paired, which the screens say instead of trying again forever.
 import android.content.Context
+import android.net.ConnectivityManager
+import android.net.Network
 import com.google.firebase.messaging.FirebaseMessaging
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -16,10 +18,13 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -54,9 +59,13 @@ object Relay {
     // the thread on screen, and whether the app is: no notification for what the user is looking at
     @Volatile var viewing: String? = null
     @Volatile var visible = false
+        set(v) { field = v; onScreen.value = v }
+    val onScreen = MutableStateFlow(false) // the same, for the screens: nothing is loaded while the app is away
+    // the thread on screen moved on, says Orbit: read it again
+    val touched = MutableSharedFlow<String>(extraBufferCapacity = 8)
 
     private const val MAX_FRAME = 4 * 1024 * 1024 // the relay passes at most 2 MB
-    private val http = OkHttpClient.Builder().pingInterval(25, TimeUnit.SECONDS).build()
+    private val http = OkHttpClient.Builder().connectTimeout(8, TimeUnit.SECONDS).pingInterval(15, TimeUnit.SECONDS).build()
     private val main = android.os.Handler(android.os.Looper.getMainLooper())
     private val pushes = Executors.newSingleThreadExecutor()
 
@@ -68,6 +77,10 @@ object Relay {
     private var retry: Runnable? = null
     private var greeting: Job? = null
     private var unopened = 0
+    private var heard = 0L // when the relay or Orbit last sent anything (elapsed time)
+    private var probing: Job? = null
+    private var watching = false // the phone's network changes are followed
+    private var network: Network? = null
     // requests waiting for their reply, by rid = the request's seq (unique across app restarts, so a reply the relay
     // held back can never answer a later request)
     private val waiting = ConcurrentHashMap<Long, CompletableDeferred<JSONObject>>()
@@ -78,9 +91,50 @@ object Relay {
         wanted = true
         fails = 0
         if (state.value == State.Unpaired) state.value = State.Off
-        if (ws != null) return // already connected (or on its way)
+        followNetwork()
+        if (ws != null) { probe(); return } // kept from before: used at once, and checked meanwhile
         connect()
         registerPush(context)
+    }
+
+    // A connection kept while the app was away may be dead without saying so. Orbit is asked; no word within 4 s
+    // means a new connection, not the half minute a missed ping takes.
+    private fun probe() {
+        val s = ws ?: return
+        if (state.value == State.Connecting || probing?.isActive == true) return
+        val since = android.os.SystemClock.elapsedRealtime()
+        probing = appScope.launch {
+            launch { runCatching { ask("hello", mapOf("v" to 3)) } }
+            delay(4_000)
+            if (ws === s && wanted && heard < since) renew()
+        }
+    }
+
+    private fun renew() {
+        val s = ws
+        ws = null
+        greeting?.cancel()
+        s?.cancel()
+        failWaiting("The connection was lost")
+        fails = 0
+        connect()
+    }
+
+    // Wi-Fi to mobile data and back: the old connection is gone, so make the new one now instead of waiting it out
+    private fun followNetwork() {
+        if (watching) return
+        val cm = app?.getSystemService(ConnectivityManager::class.java) ?: return
+        watching = runCatching {
+            cm.registerDefaultNetworkCallback(object : ConnectivityManager.NetworkCallback() {
+                override fun onAvailable(n: Network) {
+                    main.post {
+                        val moved = network != null && network != n
+                        network = n
+                        if (wanted && state.value != State.Unpaired && (ws == null || moved)) renew()
+                    }
+                }
+            })
+        }.isSuccess
     }
 
     // the app left the screen, was locked or unpaired
@@ -89,6 +143,7 @@ object Relay {
         retry?.let { main.removeCallbacks(it) }
         retry = null
         greeting?.cancel()
+        probing?.cancel()
         ws?.close(1000, "bye")
         ws = null
         if (state.value != State.Unpaired) state.value = State.Off
@@ -153,6 +208,7 @@ object Relay {
     }
 
     private fun onFrame(f: Frame) {
+        heard = android.os.SystemClock.elapsedRealtime()
         if (f.desk == "offline") state.value = State.RelayOnly
         // the relay's word alone is not enough for "online": ask Orbit, and believe its sealed answer
         else if (f.desk == "online" && state.value != State.Online) { state.value = State.Connecting; greet() }
@@ -170,6 +226,7 @@ object Relay {
         m.optLong("at").takeIf { it > 0 }?.let { skew.value = it - System.currentTimeMillis() }
         state.value = State.Online
         if (m.has("re")) { waiting.remove(m.optLong("re"))?.complete(m); return }
+        if (m.optString("op") == "touched") { touched.tryEmit(m.optString("thread")); return }
         if (m.optString("op") == "notify") app?.let { Notes.show(it, m) }
         if (m.optString("op") == "clear") app?.let { Notes.clear(it, m.optString("thread")) }
         changed.value += 1
@@ -193,6 +250,9 @@ object Relay {
     suspend fun ask(op: String, extra: Map<String, Any> = emptyMap()): JSONObject = withContext(Dispatchers.Main.immediate) {
         val c = app ?: throw RelayError("Not paired")
         val p = Vault.session ?: throw RelayError("Orbit is locked")
+        // a tap while the connection is being made again waits for it instead of failing
+        if (op != "hello" && wanted && (state.value == State.Connecting || state.value == State.Off))
+            withTimeoutOrNull(10_000) { state.first { it != State.Connecting && it != State.Off } }
         val s = ws ?: throw RelayError("Not connected")
         val id = Vault.nextSeq(c)
         val msg = JSONObject(extra).put("op", op).put("rid", id).put("seq", id)

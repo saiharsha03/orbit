@@ -26,6 +26,7 @@ import { contextWarn } from '../../shared/contextCore'
 import { cacheWord, useThreadMeters } from './meters'
 import type { ToolTab } from './chat'
 import { AgentRows } from './AgentView'
+import { Hand } from './Hand'
 
 // at rest a row shows its state word only when it needs you or failed
 const loud = (t: Tone) => t === 'wait' || t === 'fail'
@@ -62,7 +63,7 @@ function ThreadLine({ icon, badge, title, path, tabId, live, end }: { icon: stri
   return (
     <div className="rail-l1">
       <span className={`rail-ic${ring}`} style={{ '--p': m.pct ?? 0 } as React.CSSProperties} title={m.pct === null ? undefined : `Context ${m.pct}%`}>
-        <i className={`codicon codicon-${icon}`} aria-hidden />{badge && <b className={`rail-badge ${badge}`} />}
+        {badge === 'wait' ? <Hand title="Needs you" /> : <><i className={`codicon codicon-${icon}`} aria-hidden />{badge && <b className={`rail-badge ${badge}`} />}</>}
       </span>
       <span className="rail-t"><span className="tt">{title}</span></span>
       {end ?? (cache && <span className={`rail-cache c-${cache.level}`} title={cache.title}>{cache.word}</span>)}
@@ -92,7 +93,7 @@ function NeedsBlock({ rows, teams, titleOf }: { rows: LiveRow[]; teams: TeamNeed
   const n = rows.length + teams.length
   return (
     <div className="needs" data-testid="section-waiting">
-      <h2>{n} need{n === 1 ? 's' : ''} you <small>Ctrl . jumps to the next</small></h2>
+      <h2><Hand size={15} />{n} need{n === 1 ? 's' : ''} you <small>Ctrl . jumps to the next</small></h2>
       {rows.map((r) => {
         const failed = liveLook(r).word === 'FAILED'
         const ask = failed ? null : askOf(r.id)
@@ -101,7 +102,7 @@ function NeedsBlock({ rows, teams, titleOf }: { rows: LiveRow[]; teams: TeamNeed
         return (
           <div key={r.id} className={`ask${failed ? ' fail' : ''}`} tabIndex={0} data-testid="live-row" data-id={r.id}
             onKeyDown={(e) => { if (e.target !== e.currentTarget) return; if (e.key === 'Enter') { e.preventDefault(); activate(r.id) } else if (e.key === ' ' && !r.kind) { e.preventDefault(); openBeside(r.id) } }}>
-            <button className="ask-t" onClick={() => activate(r.id)} title={titleOf(r)}>{titleOf(r)}</button>
+            <button className="ask-t" onClick={() => activate(r.id)} title={titleOf(r)}>{!failed && <Hand size={13} />}{titleOf(r)}</button>
             <div className="ask-q" title={q}>{q}</div>
             <div className="ask-a">
               {one && one.options.slice(0, 2).map((o, i) => (
@@ -116,8 +117,8 @@ function NeedsBlock({ rows, teams, titleOf }: { rows: LiveRow[]; teams: TeamNeed
       })}
       {teams.map((t) => (
         <div key={t.id} className="ask" data-testid="team-group" data-id={t.id}>
-          <button className="ask-t" onClick={t.open}>{t.title}</button>
-          <div className="ask-q">{t.waiting} {t.waiting === 1 ? 'teammate waits' : 'teammates wait'} for you</div>
+          <button className="ask-t" onClick={t.open}><Hand size={13} />{t.title}</button>
+          <div className="ask-q">{t.waiting} {t.waiting === 1 ? 'teammate needs' : 'teammates need'} you</div>
           <div className="ask-a"><button className="plain" onClick={t.open}>Open</button></div>
         </div>
       ))}
@@ -377,7 +378,7 @@ const RailList = memo(function RailList({ live, focus, shown }: { live: { waitin
       <div key={key} data-testid="team-group" data-id={g.roster.id}>
         <div className={`rail-row${g.working > 0 ? ' busy' : ''}`} role="button" tabIndex={0} title={g.roster.name} onClick={openLead}
           onKeyDown={(e) => { if (e.target !== e.currentTarget) return; if (e.key === 'Enter') { e.preventDefault(); openLead() } else if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') { e.preventDefault(); toggle(key) } }} data-testid="team-row">
-          <div className="rail-l1"><span className="rail-t"><span className="tt">{g.roster.name}</span></span>{waiting > 0 ? <State word={`${waiting} WAITING`} tone="wait" /> : null}
+          <div className="rail-l1"><span className="rail-t"><span className="tt">{g.roster.name}</span></span>{waiting > 0 ? <span className="rail-hands" title={`${waiting} need${waiting === 1 ? 's' : ''} you`}><Hand title="Needs you" />{waiting}</span> : null}
             <button className="rail-fold" aria-label={folded ? 'Show members' : 'Hide members'} onClick={(e) => { e.stopPropagation(); toggle(key) }} data-testid="team-fold">team of {g.total}</button></div>
           <div className="rail-l2"><span className="rail-now">{g.word.toLowerCase()}, {g.working} working</span></div>
         </div>
@@ -403,13 +404,13 @@ const RailList = memo(function RailList({ live, focus, shown }: { live: { waitin
         <button aria-pressed={!activityOnly} onClick={() => { setActivityOnly(false); box.current?.scrollTo(0, 0) }}>All threads</button>
         <button aria-pressed={activityOnly} data-testid="activity-filter" onClick={() => { clearPicked(); setActivityOnly(true); box.current?.scrollTo(0, 0) }}>
           <i className="codicon codicon-pulse" aria-hidden />Activity
-          {live.waiting.length > 0 && <b aria-label={`${live.waiting.length} waiting`}>{live.waiting.length}</b>}
+          {live.waiting.length > 0 && <b className="rail-hands" aria-label={`${live.waiting.length} need you`}><Hand size={12} />{live.waiting.length}</b>}
         </button>
       </div>
     )}
     {!archiveView && (live.waiting.length > 0 || live.working.length > 0) && (
       <nav className="rail-jump" aria-label="Jump to threads">
-        {live.waiting.length > 0 && <button className="attention" onClick={() => jump('waiting')}>Needs you <b>{live.waiting.length}</b></button>}
+        {live.waiting.length > 0 && <button className="attention" onClick={() => jump('waiting')}><Hand size={13} />Needs you <b>{live.waiting.length}</b></button>}
         {live.working.length > 0 && <button onClick={() => jump(workingRows.length || teamsWorking.length ? 'working' : 'waiting')}>Working <b>{live.working.length}</b></button>}
         {!activityOnly && <button onClick={() => jump('recent')}>Recent</button>}
       </nav>

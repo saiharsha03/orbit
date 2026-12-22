@@ -172,7 +172,8 @@ object Vault {
     fun nextSeq(ctx: Context): Long = synchronized(this) {
         val p = prefs(ctx)
         val next = Seq.nextOut(p.getLong("lastOut", 0), System.currentTimeMillis())
-        p.edit().putLong("lastOut", next).commit()
+        // not waited for: this runs on the main thread for every request, and the clock carries the counter on anyway
+        p.edit().putLong("lastOut", next).apply()
         next
     }
 }

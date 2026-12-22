@@ -215,4 +215,11 @@ class ModelTest {
         assertNull(Read.quiet(null))
         assertEquals(listOf("work"), Read.accounts(JSONObject("""{"accounts":[{"id":"work","name":"Work","detail":"a@b.c","note":"","inUse":true},{"name":"no id"}]}""")).map { it.id })
     }
+
+    @Test fun keysStaySteadyWhenTheListMoves() {
+        val items = listOf(Item("you", "a", at = 1), Item("claude", "b", at = 2), Item("tool", "Bash x"), Item("tool", "Bash x"))
+        val keys = Read.keys(items)
+        assertEquals(4, keys.toSet().size)
+        assertEquals(keys.drop(1), Read.keys(items.drop(1) + Item("claude", "c", at = 3)).take(3))
+    }
 }

@@ -56,6 +56,8 @@ object Ic {
     val attach = icon("M21.44 11.05l-9.19 9.19a6 6 0 0 1 -8.49 -8.49l9.19 -9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1 -2.83 -2.83l8.49 -8.48")
     val alert = icon("M12 8v5M12 17h.01", circle(12f, 12f, 9f), width = 2f)
     val check = icon("M5 12.5l4.5 4.5L19 7.5", width = 2.6f)
+    // a raised hand: a thread that needs you (Lucide's "hand", as on the desktop)
+    val hand = icon("M18 11V6a2 2 0 0 0 -4 0", "M14 10V4a2 2 0 0 0 -4 0v2", "M10 10.5V6a2 2 0 0 0 -4 0v8", "M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1 -8 8h-2c-2.8 0 -4.5 -.86 -5.99 -2.34l-3.6 -3.6a2 2 0 0 1 2.83 -2.82L7 15", width = 2f)
     val close = icon("M18 6L6 18M6 6l12 12", width = 2f)
     val search = icon(circle(11f, 11f, 7f), "M20.5 20.5l-4.2-4.2", width = 2f)
     val goal = icon(circle(12f, 12f, 9f), circle(12f, 12f, 5f), width = 2f, filled = listOf(circle(12f, 12f, 1.5f)))

@@ -252,11 +252,12 @@ fun Panel(modifier: Modifier = Modifier, tone: Tone = Tone.Plain, pad: Dp = 16.d
 fun ListRow(
     title: String, meta: String = "", word: String = "", note: String = "", detail: String = "", on: Boolean = false,
     metaWord: String = "", metaColor: Color = C.dim,
-    icon: String = "", badge: Color? = null, oneLine: Boolean = false, noteColor: Color = C.dim,
+    icon: String = "", badge: Color? = null, oneLine: Boolean = false, noteColor: Color = C.dim, hand: Boolean = false,
     onClick: (() -> Unit)? = null, actions: @Composable (RowScope.() -> Unit)? = null,
 ) {
     Row(Modifier.fillMaxWidth().clip(Sh.option).then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier).selected(on).padding(12.dp), verticalAlignment = if (actions != null) Alignment.Top else Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        if (badge != null) Box(Modifier.padding(top = if (actions != null) 6.dp else 0.dp)) { Dot(badge) }
+        if (hand) Ico(Ic.hand, C.wait, 16.dp, desc = "Needs you")
+        else if (badge != null) Box(Modifier.padding(top = if (actions != null) 6.dp else 0.dp)) { Dot(badge) }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Text(title, style = T.title, maxLines = if (oneLine) 1 else 2, overflow = TextOverflow.Ellipsis)
             if (word.isNotEmpty() || note.isNotEmpty()) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {

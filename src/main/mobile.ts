@@ -7,6 +7,7 @@ import { createHash, randomBytes } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
+import WebSocket from 'ws'
 import { notifyKey, open, seal } from './mobileLink'
 import { writeFileSafe } from './safeWrite'
 import { blocked, dataDir, TEST_MODE } from './testMode'
@@ -92,10 +93,15 @@ let ws: WebSocket | null = null
 let connected = false
 let error = ''
 let retry: ReturnType<typeof setTimeout> | undefined
-// the desk token goes in the Authorization header, never in the address (a proxy logs addresses). Only a runtime whose
-// WebSocket cannot send headers falls back to ?token= (see connect)
-let headerAuth = true
-type HeaderSocket = new (url: string, init: { headers: Record<string, string> }) => WebSocket
+// the relay pings every 30 s. A connection it has not pinged for longer is dead although it still looks open (the
+// laptop slept, the network changed): it is dropped and made again
+const PING_LOST_MS = 75_000
+let heardAt = 0
+let tries = 0
+let alive: ReturnType<typeof setInterval> | undefined
+export const linkDead = (heard: number, now: number): boolean => now - heard > PING_LOST_MS
+// 1, 2, 4 ... 30 s. Replaced by another Orbit with the same pairing (4000): not at once, or the two would take turns
+export const retryWait = (failed: number, code = 0): number => (code === 4000 ? 15_000 : Math.min(30_000, 1000 * 2 ** Math.min(failed, 5)))
 
 const load = (): Pairing | null => { try { return JSON.parse(readFileSync(file(), 'utf8')) } catch { return null } }
 const store = () => writeFileSafe(file(), JSON.stringify(pairing ?? {}))
@@ -202,35 +208,61 @@ export async function unpairPhone(): Promise<void> {
 // ---- the link ----
 function connect(): void {
   clearTimeout(retry)
+  clearInterval(alive)
   ws?.close()
   ws = null
   connected = false
   if (!pairing) { deps?.changed(); return }
   const p = pairing
+  const again = (code = 0) => { retry = setTimeout(connect, retryWait(tries, code)); tries += 1 }
   try {
-    const url = `${wsOf(p.relay)}/v1/ws?pair=${p.pair}&role=desk`
-    const byHeader = headerAuth
-    const sock = byHeader
-      ? new (WebSocket as unknown as HeaderSocket)(url, { headers: { authorization: `Bearer ${p.deskToken}` } })
-      : new WebSocket(`${url}&token=${encodeURIComponent(p.deskToken)}`)
+    // the desk token goes in the Authorization header, never in the address (a proxy logs addresses)
+    const sock = new WebSocket(`${wsOf(p.relay)}/v1/ws?pair=${p.pair}&role=desk`, { headers: { authorization: `Bearer ${p.deskToken}` }, handshakeTimeout: 10_000 })
     ws = sock
-    let opened = false
-    sock.onopen = () => { opened = true; connected = true; error = ''; deps?.changed() }
-    sock.onmessage = (e) => { void onMessage(String(e.data)) }
-    sock.onclose = (e) => {
+    const heard = () => { if (ws === sock) { heardAt = Date.now(); tries = 0 } }
+    sock.on('open', () => {
       if (ws !== sock) return
-      connected = false
-      // refused before it opened although the relay answers: this runtime's WebSocket may have dropped the header
-      if (byHeader && !opened) void fetch(`${p.relay}/healthz`, { signal: AbortSignal.timeout(10_000) }).then((r) => { if (r.ok) headerAuth = false }).catch(() => {})
-      error = e.code === 4401 ? 'The relay says this phone is no longer paired' : ''
+      connected = true
+      error = ''
+      heardAt = Date.now()
+      alive = setInterval(() => { if (ws === sock && linkDead(heardAt, Date.now())) sock.terminate() }, 15_000)
+      alive.unref?.()
       deps?.changed()
-      if (e.code !== 4401 && pairing) retry = setTimeout(connect, 15_000) // the relay restarted, the network dropped: try again
-    }
-    sock.onerror = () => { error = 'Cannot reach the relay' }
+    })
+    sock.on('ping', heard)
+    sock.on('message', (data) => { heard(); void onMessage(data.toString()) })
+    sock.on('close', (code) => {
+      if (ws !== sock) return
+      clearInterval(alive)
+      connected = false
+      if (code === 4401) error = 'The relay says this phone is no longer paired'
+      deps?.changed()
+      if (code !== 4401 && pairing) again(code) // the relay restarted, the network dropped: try again
+    })
+    sock.on('error', () => { if (ws === sock) error = 'Cannot reach the relay' })
   } catch (e) {
     error = String((e as Error).message ?? e)
-    retry = setTimeout(connect, 30_000)
+    again()
   }
+}
+
+// the computer woke up or was unlocked: a connection from before may be dead without saying so, so make a new one
+export function reconnectMobile(): void {
+  if (TEST_MODE || !pairing || (connected && Date.now() - heardAt < 35_000)) return
+  tries = 0
+  connect()
+}
+
+// The thread open on the phone. It asks for it with watch: true, again at least every 45 s; when that thread moves on
+// the phone is told ("touched") and reads it again, so it does not have to keep asking.
+const WATCH_MS = 45_000
+const TOUCH_EVERY_MS = 1_500
+let watched: { id: string; until: number } | null = null
+let touch: ReturnType<typeof setTimeout> | undefined
+export function threadTouched(ids: (string | null | undefined)[]): void {
+  if (!watched || Date.now() > watched.until || !connected || touch || !ids.includes(watched.id)) return
+  const id = watched.id
+  touch = setTimeout(() => { touch = undefined; sendToPhone({ op: 'touched', thread: id }) }, TOUCH_EVERY_MS)
 }
 
 const FRESH_MS = 120_000
@@ -316,7 +348,7 @@ let staleSaid = 0
 
 // ---- what the 2.0 app asks for, from the optional deps or from the ones every Orbit has ----
 // which optional requests this Orbit answers; the app hides the screens and buttons for the others
-const can = (d: Deps): string[] => ['inbox', 'running', 'stopAll', 'noteButtons', 'attach', ...(d.settings && d.setThread ? ['threadSettings'] : []), ...(d.sendHow ? ['sendHow'] : []), ...(d.notes && d.noteSave ? ['notes'] : []), ...(d.todos ? ['todos'] : []), ...(d.watchers ? ['watchers'] : []), ...(d.workDay ? ['worklog'] : []), ...(d.threadMore ? ['threadMore'] : []), ...(d.rewind ? ['rewind'] : []), ...(d.versions ? ['versions'] : []), ...(d.stopAll ? ['pause'] : []), ...(d.runWakeNow ? ['runWake'] : []), ...(d.accounts && d.switchAccount ? ['accounts'] : []), ...(d.quietHours ? ['quiet'] : []), ...(d.changes && d.diff ? ['changes'] : []), ...(d.prMerge ? ['prMerge'] : [])]
+const can = (d: Deps): string[] => ['inbox', 'running', 'stopAll', 'noteButtons', 'attach', 'watch', ...(d.settings && d.setThread ? ['threadSettings'] : []), ...(d.sendHow ? ['sendHow'] : []), ...(d.notes && d.noteSave ? ['notes'] : []), ...(d.todos ? ['todos'] : []), ...(d.watchers ? ['watchers'] : []), ...(d.workDay ? ['worklog'] : []), ...(d.threadMore ? ['threadMore'] : []), ...(d.rewind ? ['rewind'] : []), ...(d.versions ? ['versions'] : []), ...(d.stopAll ? ['pause'] : []), ...(d.runWakeNow ? ['runWake'] : []), ...(d.accounts && d.switchAccount ? ['accounts'] : []), ...(d.quietHours ? ['quiet'] : []), ...(d.changes && d.diff ? ['changes'] : []), ...(d.prMerge ? ['prMerge'] : [])]
 
 async function peekThread(d: Deps, id: string): Promise<PhonePeek | null> {
   if (d.peek) return d.peek(id)
@@ -460,7 +492,9 @@ export async function phoneRequest(deps: Deps, m: Record<string, unknown>, limit
         return reply({ quiet: await deps.quietHours(ok ? { on: q.on as boolean, from: String(q.from), to: String(q.to) } : undefined) })
       }
       case 'threads': return reply({ threads: withWakes(await deps.threads(), deps.wakeups()), folders: deps.folders() })
-      case 'thread': return reply({ thread: await deps.read(id) })
+      case 'thread':
+        if (m.watch === true) watched = { id, until: Date.now() + WATCH_MS }
+        return reply({ thread: await deps.read(id) })
       case 'usage': return reply({ usage: await deps.usage() })
       case 'answer': return deps.answer(id, String(m.ask ?? ''), m.answers) ? reply({ ok: 'answered' }) : reply({ error: 'That question is no longer open' })
       // the app's first request after it connects; v 2 and up opens notifications with the notification key

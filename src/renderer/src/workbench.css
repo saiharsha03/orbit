@@ -451,7 +451,11 @@ body.panel-drag { cursor: row-resize; user-select: none; }
 .rail-ic .codicon { font-size: 12px; }
 .rail-row.on .rail-ic { color: var(--hi); }
 .rail-badge { position: absolute; right: -3px; bottom: -2px; width: 8px; height: 8px; box-shadow: 0 0 0 2px var(--side); }
-.rail-badge.wait { background: var(--signal); } .rail-badge.fail { background: var(--fail); }
+.hand { flex: none; color: var(--signal); vertical-align: -2px; }
+.needs h2 .hand { align-self: center; }
+.needs .ask-t .hand, .rail-jump .hand { margin-right: 6px; }
+.rail-hands { flex: none; display: inline-flex; align-items: center; gap: 3px; color: var(--signal); font: 500 12px var(--sans); font-variant-numeric: tabular-nums; }
+.rail-badge.fail { background: var(--fail); }
 /* working toward a /goal: a ring with a dot (a target), turning; the goal met: a filled green check dot */
 .rail-badge.goal { width: 10px; height: 10px; background: radial-gradient(circle, var(--work) 0 1.6px, var(--side) 2px); border: 1.5px solid var(--work); box-shadow: 0 0 0 1.5px var(--side); animation: rail-pulse 1.6s ease-in-out infinite; }
 .rail-badge.done { width: 10px; height: 10px; background: #9ece6a; }

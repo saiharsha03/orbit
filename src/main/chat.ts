@@ -345,6 +345,10 @@ const holdForRewind = (tabId: string, resume: string | undefined, f: () => void)
   return true
 }
 
+// a thread moved on (a message, a tool, a turn's end; not each streamed word): the phone app follows the one it shows
+let threadMoved: (tabId: string) => void = () => {}
+export const setThreadMoved = (f: (tabId: string) => void): void => { threadMoved = f }
+
 function start({ tabId, cwd, resume, web, background }: Start): Live {
   if (rewindKey(tabId, resume)) throw new Error('This thread is being rewound; send again in a moment.')
   const pending = forks.get(tabId)
@@ -370,6 +374,7 @@ function start({ tabId, cwd, resume, web, background }: Start): Live {
       if (ev?.type === 'hive_stop') s.stopTasks = Array.isArray(ev.tasks) ? ev.tasks.length : 0
     }
     if (live.get(tabId) === s && !web.isDestroyed()) web.send('chat:event', tabId, event)
+    if ((event as { type?: string })?.type !== 'stream_event') threadMoved(tabId)
   }
 
   const actOn = (ref?: string, anyState = false): Team | string => {
@@ -1623,7 +1628,8 @@ export async function renameSession(sessionId: string, title: string): Promise<s
 
 export function sendMessage(tabId: string, cwd: string, resume: string | undefined, msg: Outgoing, web: WebContents): void {
   if (holdForRewind(tabId, resume, () => sendMessage(tabId, cwd, resume, msg, web))) return
-  if (msg.text && !named.has(tabId)) {
+  // a watcher keeps its own name, however much you write in its thread
+  if (msg.text && !named.has(tabId) && !isWatcherThread(tabId, cwd, resume)) {
     const said = saidBy.get(tabId) ?? []
     said.push(msg.text.replace(/\s+/g, ' ').slice(0, 400))
     saidBy.set(tabId, said)

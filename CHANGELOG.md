@@ -4,6 +4,25 @@ All notable changes to Orbit (called Hive until 2.0) are documented here. The fo
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [6.4.0] - 2026-12-21
+
+### Added
+
+- A raised hand marks every thread that needs you, in the sidebar and in the phone app, instead of a dot or the word "waiting".
+
+### Changed
+
+- The phone app stays connected when you switch apps for a moment, and loads the inbox and threads at the same time.
+- An open thread on the phone updates when something happens in it, instead of being read again every few seconds.
+- The phone keeps its place in a long thread and no longer redraws every message on each update.
+
+### Fixed
+
+- The link between Orbit and the phone notices when it has silently died and comes back by itself.
+- Orbie stays where you drag it, also after a restart. Whether it is shown and whether it speaks are kept too.
+- Opening Orbit while it is already running no longer shows an error or leaves a second copy behind.
+- Watcher threads are no longer renamed automatically.
+
 ## [6.3.1] - 2026-12-14
 
 ### Changed

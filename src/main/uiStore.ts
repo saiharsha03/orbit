@@ -9,6 +9,7 @@ const FILES: Record<string, string> = {
   threads: join(dataDir(), 'hive-threads.json'),
   prefs: join(dataDir(), 'hive-prefs.json'),
   restore: join(dataDir(), 'hive-restore.json'), // drafts + open tabs, written often, so not in prefs
+  companion: join(dataDir(), 'hive-companion.json'), // where Orbie sits, whether it shows and speaks
 }
 
 export function uiLoad(name: string): Record<string, unknown> {

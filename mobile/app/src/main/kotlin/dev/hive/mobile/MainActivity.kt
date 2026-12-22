@@ -34,6 +34,7 @@ import com.journeyapps.barcodescanner.ScanContract
 import com.journeyapps.barcodescanner.ScanOptions
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
@@ -67,7 +68,7 @@ class MainActivity : FragmentActivity() {
     private val openPane = mutableStateOf("")
     private val main = android.os.Handler(android.os.Looper.getMainLooper())
     // two minutes off the screen: the pairing key leaves memory even if the app is never looked at again
-    private val forget = Runnable { if (!Relay.visible) Vault.lock() }
+    private val forget = Runnable { if (!Relay.visible) { Relay.stop(); Vault.lock() } }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -99,11 +100,11 @@ class MainActivity : FragmentActivity() {
 
     private fun away(): Boolean = Vault.hiddenAt > 0 && SystemClock.elapsedRealtime() - Vault.hiddenAt > LOCK_AFTER_MS
 
-    // off the screen: the connection is closed (pushes bring the notifications), and the clock to locking starts
+    // off the screen: the clock to locking starts. The connection stays until then, so a quick look at another app
+    // does not mean connecting all over again; pushes bring the notifications after that
     override fun onStop() {
         super.onStop()
         Relay.visible = false
-        Relay.stop()
         Vault.hiddenAt = SystemClock.elapsedRealtime()
         main.removeCallbacks(forget)
         main.postDelayed(forget, LOCK_AFTER_MS)
@@ -219,7 +220,8 @@ private suspend fun attempt(what: String = "", block: suspend () -> Unit): Strin
 @Composable
 private fun rememberLoader(vararg keys: Any?, every: () -> Long = { 0L }, load: suspend () -> Unit): () -> Unit {
     val state by Relay.state.collectAsState()
-    val online = state == Relay.State.Online
+    val onScreen by Relay.onScreen.collectAsState()
+    val online = state == Relay.State.Online && onScreen
     val poke = remember { Channel<Unit>(Channel.CONFLATED) }
     val currentLoad by rememberUpdatedState(load)
     val currentEvery by rememberUpdatedState(every)
@@ -249,7 +251,11 @@ private fun linkNotice(): String {
     val s by Relay.state.collectAsState()
     val trouble by Relay.trouble.collectAsState()
     val skew by Relay.skew.collectAsState()
-    val link = when (s) {
+    // a connection made again within a few seconds is not worth a notice that pushes the screen down
+    val linking = s == Relay.State.Connecting || s == Relay.State.Off
+    var slow by remember { mutableStateOf(false) }
+    LaunchedEffect(linking) { slow = false; if (linking) { delay(4_000); slow = true } }
+    val link = if (linking && !slow) "" else when (s) {
         Relay.State.Online -> ""
         Relay.State.RelayOnly -> "The computer is offline (Orbit is closed or asleep)."
         Relay.State.Connecting -> "Connecting to the computer."
@@ -267,7 +273,8 @@ private fun App(openThread: MutableState<String?>, openPane: MutableState<String
     val ctx = LocalContext.current
     val state by Relay.state.collectAsState()
     val can by Relay.can.collectAsState()
-    val online = state == Relay.State.Online
+    // while the connection is being made again a send waits for it (Relay.ask), so the buttons stay on
+    val online = state != Relay.State.RelayOnly && state != Relay.State.Unpaired
     val notice = linkNotice()
     var paired by remember { mutableStateOf(Vault.session != null) }
     var tab by rememberSaveable { mutableStateOf(0) } // Home, Threads, To-dos, Scheduled
@@ -286,14 +293,16 @@ private fun App(openThread: MutableState<String?>, openPane: MutableState<String
     var rowsError by remember { mutableStateOf("") }
     val reloadBox = rememberLoader(paired, every = { 15_000L }) {
         if (!paired) return@rememberLoader
-        boxError = attempt {
-            val r = Relay.ask("inbox")
-            box = Read.inbox(r)
-            boxLoaded = true
+        // both at once: one after the other is two trips to the computer before the lists are there
+        coroutineScope {
+            launch { rowsError = attempt { rows = Read.threads(Relay.ask("threads")) } }
+            boxError = attempt {
+                box = Read.inbox(Relay.ask("inbox"))
+                boxLoaded = true
+            }
         }
         // an Orbit from before the inbox: the tabs still work, their counts come from the lists
         if (boxError.contains("unknown request", true)) { boxError = "Update Orbit on the computer for Home's inbox."; boxLoaded = true }
-        rowsError = attempt { rows = Read.threads(Relay.ask("threads")) }
     }
     // the plan's limits, for Home's usage pill and the ring on Scheduled
     var limits by remember { mutableStateOf<List<Limit>?>(null) }
@@ -458,9 +467,11 @@ private fun ThreadRoute(id: String, notice: String, online: Boolean, can: Collec
     // no notification for the thread that is on screen
     DisposableEffect(id) { Relay.viewing = id; onDispose { if (Relay.viewing == id) Relay.viewing = null } }
     // while Claude or its background work runs, look again every few seconds
-    val reload = rememberLoader(id, every = { if (v.working || v.tasks.isNotEmpty() || outgoing.isNotEmpty()) 4000L else 0L }) {
+    // (an Orbit that follows the open thread says when it moved on, so then this is only the fallback)
+    val follows = "watch" in can
+    val reload = rememberLoader(id, every = { if (outgoing.isNotEmpty()) 4_000L else if (v.working || v.tasks.isNotEmpty()) (if (follows) 10_000L else 4_000L) else if (follows) 30_000L else 0L }) {
         err = attempt {
-            val t = Relay.ask("thread", mapOf("id" to id)).optJSONObject("thread") ?: throw RelayError("That thread is gone")
+            val t = Relay.ask("thread", mapOf("id" to id, "watch" to true)).optJSONObject("thread") ?: throw RelayError("That thread is gone")
             val seen = list.layoutInfo
             if ((seen.visibleItemsInfo.lastOrNull()?.index ?: -1) >= seen.totalItemsCount - 2) follow = true
             v = Read.thread(t)
@@ -471,6 +482,7 @@ private fun ThreadRoute(id: String, notice: String, online: Boolean, can: Collec
         if (follow && v.items.isNotEmpty()) list.scrollToItem(100_000)
         follow = false
     }
+    LaunchedEffect(id) { Relay.touched.collect { if (it == id) reload() } }
     // an action and its failure, said: Stop that did not reach Orbit must not look like it worked
     val act: (String, Map<String, Any>, (Boolean) -> Unit) -> Unit = { op, extra, done ->
         scope.launch {
@@ -490,7 +502,7 @@ private fun ThreadRoute(id: String, notice: String, online: Boolean, can: Collec
     val now = rememberNow(5_000)
     val loadMore: () -> Unit = { if ("threadMore" in can) scope.launch { attempt { more = ReadMore2.more(Relay.ask("threadMore", mapOf("id" to id)).optJSONObject("more")) } } }
     LaunchedEffect(id, v.working, v.tasks.size) { loadMore() }
-    LaunchedEffect(id, v.working) { while (v.working) { kotlinx.coroutines.delay(6_000); loadMore() } }
+    LaunchedEffect(id, v.working) { while (v.working) { kotlinx.coroutines.delay(15_000); if (Relay.onScreen.value) loadMore() } }
     val sendHow: (String, String) -> Unit = { text, how ->
         val files = attachments
         attachments = emptyList()

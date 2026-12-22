@@ -122,6 +122,17 @@ object Read {
         objs(t.optJSONArray("tasks")).map { Task(it.optString("id"), it.optString("kind"), it.optString("title"), it.optString("now")) },
     )
 
+    // One steady key per message, so a new one at the end (or an old one leaving at the top) does not redraw the rest.
+    // The same line twice is told apart by its turn.
+    fun keys(items: List<Item>): List<String> {
+        val times = HashMap<String, Int>()
+        return items.map { i ->
+            val k = "${i.k}:${i.at}:${i.t.length}:${i.t.hashCode()}"
+            val n = times.merge(k, 1, Int::plus)
+            "$k:$n"
+        }
+    }
+
     fun quiet(q: JSONObject?): Quiet? = if (q == null) null else Quiet(q.optBoolean("on"), q.optString("from", "22:00"), q.optString("to", "07:00")).takeIf { Words.minutes(it.from) != null && Words.minutes(it.to) != null }
 }
 

@@ -12,7 +12,7 @@ import { pathToFileURL } from 'node:url'
 import icon from '../../build/icon.png?asset'
 import trayIco from '../../build/icon.ico?asset'
 import { background, closeAll, closeTab, contextUsage, dequeue, interrupt, liveUsage, promote, PERMISSION_MODE, setThreadMode, THREAD_MODES, recycleThreads, renameSession, rewindApply, rewindPreview, runInThread, sendMessage, sendNow, cancelSent, setBackground, startBackgroundThread, threadRecap, threadState, transcriptPath, type BackgroundThread, type Outgoing } from './chat'
-import { busyTranscript, configureChat, liveQuery, resumeEverything, runningEverywhere, stopEverything, stoppedQueues, threadFacts, unreadOf, liveTabOf, liveThreads, messageThread, threadRowsForMachine, waitForThread, pauseTeam, resumeTeam, setWatcherStop, stopCodex, teamStates, threadTasks, agentOfTab, agentModels, setThreadAgent } from './chat'
+import { setThreadMoved, busyTranscript, configureChat, liveQuery, resumeEverything, runningEverywhere, stopEverything, stoppedQueues, threadFacts, unreadOf, liveTabOf, liveThreads, messageThread, threadRowsForMachine, waitForThread, pauseTeam, resumeTeam, setWatcherStop, stopCodex, teamStates, threadTasks, agentOfTab, agentModels, setThreadAgent } from './chat'
 import type { AgentKind } from '../shared/agentCore'
 import { getTeam, listTeams, onTeamChange, readLog, readTeamFile } from './teams'
 import { cancelWakeup, initThreadWakeups, listWakeups, onWakeupsChanged, pauseWakeups, runWakeupNow, setWakeupsOff, tick as wakeupsTick, wakeupsPaused } from './threadWakeups'
@@ -22,7 +22,7 @@ import { phoneTasks, phoneTeams, phoneWakeups } from '../shared/phoneCore'
 import { pendingResent, resendGroups, takePending } from './pending'
 import { initDesktopNotify } from './desktopNotify'
 import { createLinkCode, initMachines, joinLink, machineStatus, removeLink, type MachineDeps } from './machineLink'
-import { clearPhone, dismissFail, failsNow, initMobile, setAtDesk, mobileStatus, notifyPhone, pairPhone, unpairPhone, type PhoneItem, type PhoneThread } from './mobile'
+import { clearPhone, dismissFail, failsNow, initMobile, reconnectMobile, setAtDesk, threadTouched, mobileStatus, notifyPhone, pairPhone, unpairPhone, type PhoneItem, type PhoneThread } from './mobile'
 import { companionBounds, companionState, type CompanionPr } from '../shared/companionCore'
 import { greet, happenedSince, initVoice, voiceEvent } from './companionVoice'
 import { registerStatusIpc, setAdvisor, setEffort, setModel } from './liveStatus'
@@ -52,6 +52,7 @@ import { uiLoad, uiSave } from './uiStore'
 import { phoneThreads, type ThreadMap } from '../shared/threadsCore'
 import { CONTINUE_PROMPT } from '../shared/continueCore'
 import { loadHistory, loadRecentHistory } from './history'
+import { phoneHistory } from './phoneHistory'
 import { listHooks, listPlugins, setHook, setPlugin } from './hooks'
 import { checkForUpdates, applyUpdate, startUpdater, updateState } from './updater'
 import { latestEngine, updateEngine } from './engine'
@@ -261,7 +262,7 @@ const mobileDeps = () => ({
     // tasks: the thread's running background work (a 1.x phone app ignores it)
     const tasks = l ? phoneTasks(threadTasks(l.tabId)) : []
     if (!path) return l ? { title: l.title, items: [], working: l.busy, asks: openAsks(l.tabId), tasks } : null
-    const { items } = await loadRecentHistory(path)
+    const { items } = await phoneHistory(path)
     // a finished watcher run: say its thread is closed and what a reply costs
     const ended: PhoneItem[] = saved?.watcherRun ? [{ k: 'note', t: 'This watcher run has ended and its thread is closed. Replying reopens it: Claude reads the whole conversation again, which counts against your usage.' }] : []
     // what you wrote that Claude has not read yet (queued, or not echoed back) follows, marked not seen
@@ -362,7 +363,9 @@ const mobileDeps = () => ({
     const cwd = l?.cwd ?? saved?.cwd ?? ''
     const sessionId = l?.sessionId ?? saved?.id ?? null
     const path = sessionId && cwd ? transcriptPath(cwd, sessionId) : saved?.path
-    const items = path ? (await loadRecentHistory(path, 4_000_000, 400)).items : []
+    const items = path ? (await phoneHistory(path)).items : []
+    // the messages to rewind to reach further back: that long read is kept for a minute, the newest come from above
+    const older = path ? (await phoneHistory(path, { bytes: 4_000_000, minItems: 400, maxAgeMs: 60_000 })).items : []
     const tasks = l ? threadTasks(l.tabId) : []
     const detail = (toolUseId?: string) => {
       const it = items.find((x) => x.kind === 'tool' && x.id === toolUseId) as { input?: Record<string, unknown> } | undefined
@@ -380,7 +383,9 @@ const mobileDeps = () => ({
       : reviews.length ? `Waiting on ${reviews.length === 1 ? `a review: ${reviews[0].title}` : `${reviews.length} reviews`}`
         : agents.length ? `Waiting on ${agents.length === 1 ? `a subagent: ${agents[0].title}` : `${agents.length} subagents`}`
           : l?.busy ? 'Claude is working' : ''
-    const points = items.flatMap((it) => (it.kind === 'user' && it.uuid ? [{ uuid: it.uuid, text: it.text.replace(/\s+/g, ' ').trim().slice(0, 300), at: it.at ?? 0 }] : [])).reverse().slice(0, 30)
+    const pointsOf = (list: typeof items) => list.flatMap((it) => (it.kind === 'user' && it.uuid ? [{ uuid: it.uuid, text: it.text.replace(/\s+/g, ' ').trim().slice(0, 300), at: it.at ?? 0 }] : []))
+    const newest = pointsOf(items)
+    const points = [...pointsOf(older).filter((p) => !newest.some((n) => n.uuid === p.uuid)), ...newest].reverse().slice(0, 30)
     const g = cwd ? await readGate(l ? (threadFacts(l.tabId)?.cwd ?? cwd) : cwd).catch(() => null) : null
     return {
       context: l ? await contextUsage(l.tabId).catch(() => null) : null,
@@ -433,6 +438,7 @@ const mobileDeps = () => ({
   cancelWakeup: (kind: string, id: string) => (kind === 'wake' ? /^\d+$/.test(id) && cancelWakeup(Number(id)) : kind === 'continue' ? cancelContinue(id) : false),
 })
 initMobile(appConfig.env, mobileDeps())
+setThreadMoved((tabId) => threadTouched([tabId, liveThreads().find((t) => t.tabId === tabId)?.sessionId]))
 initMachines(appConfig.env, machineDeps())
 // Wake-ups and automatic continues, for the window's list: every pending one, cancel one, and a nudge on any change
 const wakeupsChanged = () => { for (const w of BrowserWindow.getAllWindows()) if (!w.webContents.isDestroyed()) w.webContents.send('wakeups:changed') }
@@ -1017,12 +1023,17 @@ const companionPrefs = (): CompanionPrefs => (uiLoad('companion') ?? {}) as Comp
 let companionDepsKept: ReturnType<typeof mobileDeps> | null = null
 const companionDeps = () => (companionDepsKept ??= mobileDeps())
 const companionAnchor = () => { const p = companionPrefs(); return typeof p.right === 'number' && typeof p.bottom === 'number' ? { right: p.right, bottom: p.bottom } : null }
+let companionSize = { w: 76, h: 64 } // the size its page asked for last
+let companionPlaced = '' // where Orbit itself put it last: only your own move becomes its place
 function placeCompanion(w: number, h: number): void {
   const win = companionWin
-  if (!win || win.isDestroyed()) return
+  companionSize = { w, h }
+  if (!win || win.isDestroyed() || draggingOrbie) return // never pulled out of your hand; the drop takes the new size
   const a = companionAnchor()
   const area = (a ? screen.getDisplayNearestPoint({ x: a.right - 1, y: a.bottom - 1 }) : screen.getPrimaryDisplay()).workArea
-  win.setBounds(companionBounds(w, h, a, area))
+  const bounds = companionBounds(w, h, a, area)
+  companionPlaced = `${bounds.x},${bounds.y}`
+  win.setBounds(bounds)
 }
 function openCompanion(): void {
   if (TEST_MODE) return
@@ -1036,7 +1047,7 @@ function openCompanion(): void {
   win.setAlwaysOnTop(true, 'floating')
   win.on('closed', () => { if (companionWin === win) { companionWin = null; draggingOrbie = false } })
   // dragged: the new right edge and bottom are where it stays (and where it grows from)
-  win.on('moved', () => { if (draggingOrbie) return; const b = win.getBounds(); uiSave('companion', { ...companionPrefs(), right: b.x + b.width, bottom: b.y + b.height }) })
+  win.on('moved', () => { const b = win.getBounds(); if (draggingOrbie || `${b.x},${b.y}` === companionPlaced) return; uiSave('companion', { ...companionPrefs(), right: b.x + b.width, bottom: b.y + b.height }) })
   win.once('ready-to-show', () => { placeCompanion(...win.getSize() as [number, number]); win.showInactive() })
   guardWindow(win.webContents)
   if (DEV_URL) { const u = new URL(DEV_URL); u.search = 'view=companion'; void win.loadURL(u.href) }
@@ -1101,12 +1112,13 @@ handle('companion:drag', (event, dx: number, dy: number, end: boolean) => {
   const win = companionWin
   if (!win || win.isDestroyed() || event.sender !== win.webContents || !Number.isFinite(dx) || !Number.isFinite(dy)) return
   const cursor = screen.getCursorScreenPoint()
-  const { width, height } = win.getBounds()
+  const { width, height } = end ? { width: companionSize.w, height: companionSize.h } : win.getBounds()
   const anchor = { right: cursor.x + dx, bottom: cursor.y + dy }
   const bounds = companionBounds(width, height, anchor, screen.getDisplayNearestPoint(cursor).workArea)
   draggingOrbie = !end
+  companionPlaced = `${bounds.x},${bounds.y}`
   win.setBounds(bounds)
-  if (end) uiSave('companion', { ...companionPrefs(), right: bounds.x + width, bottom: bounds.y + height })
+  if (end) uiSave('companion', { ...companionPrefs(), right: bounds.x + bounds.width, bottom: bounds.y + bounds.height })
 })
 handle('companion:size', (_e, w: number, h: number) => { if (Number.isFinite(w) && Number.isFinite(h)) placeCompanion(w, h) })
 handle('companion:hide', () => setCompanion(false))
@@ -1398,10 +1410,11 @@ function makeTrayMenu(): void {
   ]))
 }
 // terminals and agent threads stop with the app (Quit does not always pass through window-all-closed)
-app.on('before-quit', () => { quitting = true; leaving(); globalShortcut.unregisterAll(); saveSearchNow(); stopQuarry(); killAllTerminals() })
+app.on('before-quit', () => { quitting = true; leaving(); if (app.isReady()) globalShortcut.unregisterAll(); saveSearchNow(); stopQuarry(); killAllTerminals() })
 
 // one Orbit at a time: opening it again (the shortcut, Start menu) brings back the running one
-if (!TEST_MODE && !app.requestSingleInstanceLock()) app.quit()
+// exit, not quit: a second Orbit has nothing to put away, and must be gone before it opens windows on the same files
+if (!TEST_MODE && !app.requestSingleInstanceLock()) app.exit(0)
 app.on('second-instance', showWindow)
 
 // Run from source on Windows the process is electron.exe, so the taskbar shows Electron's icon and name. Windows takes
@@ -1440,13 +1453,13 @@ function sourceRunIdentity(): void {
 Menu.setApplicationMenu(null)
 app.whenReady().then(() => {
   // the laptop slept through wake-ups: fire them once it is back (after the network has had a moment)
-  powerMonitor.on('resume', () => { setTimeout(() => void wakeupsTick(), 15_000); setTimeout(() => void maybeGreet('back'), 8_000) })
+  powerMonitor.on('resume', () => { setTimeout(reconnectMobile, 3_000); setTimeout(() => void wakeupsTick(), 15_000); setTimeout(() => void maybeGreet('back'), 8_000) })
   // Orbie's greetings: away from the lock or sleep, back at the unlock (resume above), every leave remembered
   powerMonitor.on('lock-screen', () => { screenLocked = true; leaving() })
   powerMonitor.on('suspend', leaving)
   powerMonitor.on('shutdown', leaving)
   powerMonitor.on('unlock-screen', () => {
-    screenLocked = false; setTimeout(() => void maybeGreet('back'), 3_000) })
+    screenLocked = false; reconnectMobile(); setTimeout(() => void maybeGreet('back'), 3_000) })
   setInterval(eveningCheck, 5 * 60_000).unref?.()
   // the work log's summaries write themselves (worklog.ts autoSummaries)
   autoSummaries(() => appConfig.config, APP_DIR)
