@@ -4,6 +4,12 @@ All notable changes to Orbit (called Hive until 2.0) are documented here. The fo
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [6.5.1] - 2026-12-21
+
+### Changed
+
+- Updated Electron to 45.7 and the other libraries that Orbit, the phone app and their builds use.
+
 ## [6.5.0] - 2026-12-21
 
 ### Added
