@@ -86,6 +86,20 @@ test('hello says the phone can review changes and merge', async () => {
   assert.ok(!(old.can as string[]).includes('changes') && !(old.can as string[]).includes('prMerge'))
 })
 
+test('a thread\'s files: offered when Orbit has them, never to a notification button', async () => {
+  const { d } = fakeDeps()
+  const asked: unknown[] = []
+  const f = { ...d, files: async () => [{ path: 'a' }], file: async (...a: unknown[]) => { asked.push(a); return { data: '' } } }
+  assert.ok(((await ask(f, { op: 'hello', v: 3 }))[0].can as string[]).includes('files'))
+  assert.ok(!((await ask(d, { op: 'hello', v: 3 }))[0].can as string[]).includes('files'))
+  assert.ok((await ask(d, { op: 'files' }))[0].error && (await ask(d, { op: 'file', path: 'a' }))[0].error)
+  for (const op of ['files', 'file']) assert.deepEqual(await ask(f, { op, path: 'a' }, true), [])
+  assert.deepEqual(asked, [])
+  assert.deepEqual(await ask(f, { op: 'files' }), [{ files: [{ path: 'a' }] }])
+  assert.deepEqual(await ask(f, { op: 'file', path: 'a', offset: 5, at: 7 }), [{ file: { data: '' } }])
+  assert.deepEqual(asked, [['t1', 'a', 5, 7]])
+})
+
 test('a notification button (limited) cannot read changes, a diff or merge', async () => {
   const { d, calls } = fakeDeps()
   for (const op of ['changes', 'diff', 'prMerge']) assert.deepEqual(await ask(d, { op, mid: 'm-lim', confirm: 'merge', headSha: SHA, path: 'a', area: 'branch' }, true), [])

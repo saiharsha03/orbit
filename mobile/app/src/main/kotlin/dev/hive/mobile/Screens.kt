@@ -250,8 +250,19 @@ fun ThreadsScreen(
 
 // ---------------------------------------------------------------- one thread
 
+// a reply as Claude wrote it (Markdown); a Markdown file is drawn the same way
 @Composable
-private fun ItemRow(it: Item) {
+fun ReplyText(t: String) {
+    val code = T.mono.copy(color = C.hi, fontSize = 12.5.sp, lineHeight = 19.sp)
+    val head = T.conv.copy(fontFamily = Display, fontWeight = FontWeight.SemiBold, color = C.hi)
+    Markdown(t, modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp),
+        colors = markdownColor(text = C.ink, linkText = C.accent, codeBackground = C.raised, inlineCodeBackground = C.raised, dividerColor = C.rule),
+        typography = markdownTypography(h1 = head.copy(fontSize = 20.sp, lineHeight = 26.sp), h2 = head.copy(fontSize = 18.sp, lineHeight = 24.sp), h3 = head.copy(fontSize = 16.sp), h4 = head, h5 = head, h6 = head,
+            text = T.conv, paragraph = T.conv, ordered = T.conv, bullet = T.conv, list = T.conv, quote = T.conv.copy(color = C.dim), code = code, inlineCode = code))
+}
+
+@Composable
+private fun ItemRow(it: Item, onFile: (String) -> Unit) {
     when (it.k) {
         // your own message: a bubble at the right. Under it the time and how far it got: sending, sent, seen by Claude.
         // It is the same bubble all the way through.
@@ -268,14 +279,8 @@ private fun ItemRow(it: Item) {
                 }
             }
         }
-        "claude" -> SelectionContainer {
-            val code = T.mono.copy(color = C.hi, fontSize = 12.5.sp, lineHeight = 19.sp)
-            val head = T.conv.copy(fontFamily = Display, fontWeight = FontWeight.SemiBold, color = C.hi)
-            Markdown(it.t, modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp),
-                colors = markdownColor(text = C.ink, linkText = C.accent, codeBackground = C.raised, inlineCodeBackground = C.raised, dividerColor = C.rule),
-                typography = markdownTypography(h1 = head.copy(fontSize = 20.sp, lineHeight = 26.sp), h2 = head.copy(fontSize = 18.sp, lineHeight = 24.sp), h3 = head.copy(fontSize = 16.sp), h4 = head, h5 = head, h6 = head,
-                    text = T.conv, paragraph = T.conv, ordered = T.conv, bullet = T.conv, list = T.conv, quote = T.conv.copy(color = C.dim), code = code, inlineCode = code))
-        }
+        "claude" -> SelectionContainer { ReplyText(it.t) }
+        "file" -> FileCard(it.t) { onFile(it.t) }
         // a tool row, folded to one quiet line: the tool, then what it ran
         "tool" -> Row(Modifier.padding(horizontal = 20.dp, vertical = 3.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Ico(Ic.tool, C.faint, 14.dp)
@@ -383,7 +388,7 @@ fun ThreadScreen(
     settings: ThreadSettings? = null, settingsOpen: String = "", onSettingsOpen: (String) -> Unit = {}, onSetting: (String, String) -> Unit = { _, _ -> },
     onQueue: (() -> Unit)? = null, onInterrupt: (() -> Unit)? = null,
     more: ThreadMore? = null, morePane: String = "", now: Long = 0, rewinding: String = "", onMorePane: (String) -> Unit = {}, onRewind: (Point) -> Unit = {},
-    onChanges: (() -> Unit)? = null,
+    onChanges: (() -> Unit)? = null, onFiles: (() -> Unit)? = null, onFile: (String) -> Unit = {},
     attachments: List<Attachment> = emptyList(), onAttach: (() -> Unit)? = null, onRemove: (Attachment) -> Unit = {},
     folder: String = "",
 ) {
@@ -406,7 +411,7 @@ fun ThreadScreen(
         Notice(error)
         if (expanded) Column(Modifier.heightIn(max = 300.dp).verticalScroll(rememberScrollState())) {
             if (settings != null) ThreadSettingsBar(settings, settingsOpen, onSettingsOpen, onSetting)
-            if (more != null) ThreadMoreBar(more, morePane, now, online, rewinding, onMorePane, onRewind, onChanges)
+            if (more != null) ThreadMoreBar(more, morePane, now, online, rewinding, onMorePane, onRewind, onChanges, onFiles)
         } else if (!more?.waiting.isNullOrEmpty()) Notice(more.waiting, C.accent)
         if (leaving) ConfirmBar("Leave without sending?", "What you typed has not been sent. It is kept as a draft in this thread.", "Leave", cancel = "Stay", onCancel = onStay, onConfirm = onLeave)
         val keys = remember(v.items) { Read.keys(v.items) }
@@ -415,7 +420,7 @@ fun ThreadScreen(
         val away by remember(list) { derivedStateOf { val i = list.layoutInfo; list.canScrollForward && (i.visibleItemsInfo.lastOrNull()?.index ?: 0) < i.totalItemsCount - 2 } }
         Box(Modifier.weight(1f).fillMaxWidth()) {
         LazyColumn(Modifier.fillMaxSize().clipToBounds(), state = list, contentPadding = PaddingValues(top = 8.dp, bottom = 8.dp)) {
-            items(v.items.size, key = { keys[it] }, contentType = { v.items[it].k }) { ItemRow(v.items[it]) }
+            items(v.items.size, key = { keys[it] }, contentType = { v.items[it].k }) { ItemRow(v.items[it], onFile) }
             // the thread's running subagents, shells, workflows and Codex runs with their live line; Stop ends one
             if (v.tasks.isNotEmpty()) item(key = "tasks") {
                 Panel(pad = 6.dp, gap = 0.dp) {

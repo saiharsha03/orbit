@@ -412,6 +412,8 @@ An Android app (`mobile/`) for when you're away from the computer:
 - **Changes** for a thread: its branch, pull request and files, and one file's diff (long diffs are cut). **Merge**
   asks for a confirm and follows the same guards as the computer, with the head commit the phone showed; a second tap
   before the screen redraws sends nothing.
+- **Files** for a thread: what Claude showed you or wrote. Text, Markdown and pictures open in the app; any file (up to
+  100 MB) downloads to the phone's Downloads/Orbit folder. Only that thread's own files can be read.
 - A fingerprint (or the screen lock) opens the app.
 
 The phone and Orbit never talk directly. Both dial out to a small **relay** (`relay/relay.mjs`), so neither has to be

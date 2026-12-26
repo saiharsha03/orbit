@@ -4,6 +4,19 @@ All notable changes to Orbit (called Hive until 2.0) are documented here. The fo
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [6.6.0] - 2026-12-26
+
+### Added
+
+- Phone: a thread's files. A file Claude shows you is a card in the conversation, and Files (in the thread's tools)
+  lists everything the thread showed or wrote. Text, Markdown and pictures open in the app, and Download saves any
+  file up to 100 MB to Downloads/Orbit. The computer sends only that thread's own files.
+
+### Fixed
+
+- Phone: a file Claude showed you was only a line saying "show_to_user".
+- Phone: long messages show in full. They were cut after 4,000 characters.
+
 ## [6.5.1] - 2026-12-21
 
 ### Changed

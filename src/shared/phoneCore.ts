@@ -183,3 +183,20 @@ export function splitPhoneFiles(raw: unknown): { images: PhoneImage[]; files: { 
   }
   return { images, files }
 }
+
+// A thread's messages for the phone, whole. The relay takes 2 MB a frame and sealing adds a third, so when they come to
+// more than `max` bytes the oldest long ones are cut to 4000 characters; the newest stay whole.
+const CUT = 4000
+export function fitPhoneItems<T extends { t: string }>(items: T[], max = 1_000_000): T[] {
+  const bytes = (t: string) => new TextEncoder().encode(JSON.stringify(t)).length
+  const out = items.map((i) => (i.t.length > CUT ? { ...i, t: `${i.t.slice(0, CUT)}…` } : i))
+  let used = out.reduce((n, i) => n + bytes(i.t), 0)
+  for (let n = items.length - 1; n >= 0; n--) {
+    if (out[n] === items[n]) continue
+    const more = bytes(items[n].t) - bytes(out[n].t)
+    if (used + more > max) break
+    used += more
+    out[n] = items[n]
+  }
+  return out
+}

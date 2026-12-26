@@ -364,6 +364,7 @@ private fun App(openThread: MutableState<String?>, openPane: MutableState<String
             "settings" -> SettingsRoute(notice, online, "quiet" in can, back, onUnpaired = { told ->
                 Drafts.clear()
                 Seen.clear()
+                Downloads.state.clear()
                 closeDetail()
                 tab = 0
                 pairNote = if (told) "" else "Orbit on the computer could not be told. Unpair there too: Settings, General, Phone app."
@@ -557,6 +558,9 @@ private fun ThreadRoute(id: String, notice: String, online: Boolean, can: Collec
     // 3.2: the thread's changes, in place of the conversation until Back
     var changesOpen by remember { mutableStateOf(false) }
     if (changesOpen) { ChangesRoute(id, notice, online, "prMerge" in can) { changesOpen = false }; return }
+    // 6.6: the thread's files ("" = the list, a path = that file), in place of the conversation until Back
+    var filesOpen by remember { mutableStateOf<String?>(null) }
+    filesOpen?.let { FilesRoute(id, notice, it) { filesOpen = null }; return }
     ThreadScreen(Read.withOutgoing(v, outgoing), draft, online, loaded, err, notice, leaving, sentAsks, list,
         onBack = back, onStay = { leaving = false }, onLeave = { leaving = false; onBack() },
         onDraft = { Drafts.text[id] = it },
@@ -571,7 +575,7 @@ private fun ThreadRoute(id: String, notice: String, online: Boolean, can: Collec
         onSetting = { what, value -> settingsOpen = ""; scope.launch { err = attempt { Relay.ask("setThread", mapOf("id" to id, "what" to what, "value" to value)) }; loadSettings() } },
         onQueue = if (how) ({ val text = draft.trim(); Drafts.text.remove(id); sendHow(text, "queue") }) else null,
         onInterrupt = if (how) ({ val text = draft.trim(); Drafts.text.remove(id); sendHow(text, "interrupt") }) else null,
-        onChanges = if ("changes" in can) ({ changesOpen = true }) else null, folder = folder)
+        onChanges = if ("changes" in can) ({ changesOpen = true }) else null, onFiles = if ("files" in can) ({ filesOpen = "" }) else null, onFile = { filesOpen = it }, folder = folder)
 }
 
 // A thread's branch, PR and files; a file's diff; the merge. Merge sends what the confirm showed (the PR's head sha as
@@ -613,6 +617,34 @@ private fun ChangesRoute(id: String, notice: String, online: Boolean, canMerge: 
                 }
             }
         })
+}
+
+// A thread's files. start: one file to open at once (tapped in the conversation; Back then goes there), or "" for the
+// list. A download belongs to the app, not to this screen: it goes on when you leave it.
+@Composable
+private fun FilesRoute(id: String, notice: String, start: String, onBack: () -> Unit) {
+    val ctx = LocalContext.current
+    val now = rememberNow()
+    var files by remember { mutableStateOf<List<ThreadFile>?>(null) }
+    var err by remember { mutableStateOf("") }
+    var path by remember { mutableStateOf(start) }
+    var view by remember { mutableStateOf<FileView?>(null) }
+    var viewErr by remember { mutableStateOf("") }
+    val back: () -> Unit = { if (path.isNotEmpty() && start.isEmpty()) path = "" else onBack() }
+    BackHandler(onBack = back)
+    LaunchedEffect(path) {
+        view = null
+        viewErr = ""
+        if (path.isEmpty()) err = attempt("files") { files = ReadFiles.files(Relay.ask("files", mapOf("id" to id))) }
+        else viewErr = attempt("files") { view = Downloads.view(id, path) }
+    }
+    val save: (String) -> Unit = { p -> appScope.launch { Downloads.save(ctx.applicationContext, id, p) } }
+    if (path.isEmpty()) { FilesScreen(files, now, notice, err, saved = { Downloads.state[Downloads.key(id, it.path)] }, onBack = back, onFile = { path = it.path }, onSave = { save(it.path) }); return }
+    // saved before, but changed on the computer since: offered as a download again
+    val listed = files?.firstOrNull { it.path == path }?.at ?: 0
+    val saved = Downloads.state[Downloads.key(id, path)]?.takeIf { it.uri == null || listed == 0L || it.at == listed }
+    val name = Words.folderName(path)
+    FileScreen(name, view, notice, viewErr, saved, onBack = back, onSave = { save(path) }, onOpen = { saved?.uri?.let { viewErr = Downloads.open(ctx, name, it) } })
 }
 
 // ---- the 3.0 screens ----

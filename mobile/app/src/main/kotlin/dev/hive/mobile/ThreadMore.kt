@@ -59,7 +59,7 @@ private fun tokensWord(n: Long) = if (n >= 1_000_000) String.format(java.util.Lo
 // Changes) and, when the thread waits on something, a line that says on what. A button opens its card under the row.
 // pane: "", "work", "rewind" or "gate". rewinding: the message a rewind is running for.
 @Composable
-fun ThreadMoreBar(m: ThreadMore, pane: String, now: Long, online: Boolean, rewinding: String, onPane: (String) -> Unit, onRewind: (Point) -> Unit, onChanges: (() -> Unit)? = null) {
+fun ThreadMoreBar(m: ThreadMore, pane: String, now: Long, online: Boolean, rewinding: String, onPane: (String) -> Unit, onRewind: (Point) -> Unit, onChanges: (() -> Unit)? = null, onFiles: (() -> Unit)? = null) {
     Column(Modifier.fillMaxWidth().background(C.bg)) {
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(start = Pad, end = Pad, top = 10.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Chip(if (m.work.isNotEmpty()) "Work ${m.work.size}" else "Work", pane == "work", icon = Ic.running) { onPane(if (pane == "work") "" else "work") }
@@ -67,6 +67,7 @@ fun ThreadMoreBar(m: ThreadMore, pane: String, now: Long, online: Boolean, rewin
             if (m.gate != null) Chip("PR gate", pane == "gate", icon = Ic.shield) { onPane(if (pane == "gate") "" else "gate") }
             // 3.2: the thread's branch, files and PR on their own screen (only when this Orbit answers for them)
             if (onChanges != null) Chip("Changes", icon = Ic.branch, onClick = onChanges)
+            if (onFiles != null) Chip("Files", icon = Ic.notes, onClick = onFiles)
         }
         if (m.contextMax > 0) Column(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 2.dp, bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {

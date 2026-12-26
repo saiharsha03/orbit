@@ -18,7 +18,7 @@ import { getTeam, listTeams, onTeamChange, readLog, readTeamFile } from './teams
 import { cancelWakeup, initThreadWakeups, listWakeups, onWakeupsChanged, pauseWakeups, runWakeupNow, setWakeupsOff, tick as wakeupsTick, wakeupsPaused } from './threadWakeups'
 import { quietHours, setQuietHours } from './quietHours'
 import type { PhoneAsk, QuietHours } from '../shared/phoneCore'
-import { phoneTasks, phoneTeams, phoneWakeups } from '../shared/phoneCore'
+import { fitPhoneItems, phoneTasks, phoneTeams, phoneWakeups } from '../shared/phoneCore'
 import { pendingResent, resendGroups, takePending } from './pending'
 import { initDesktopNotify } from './desktopNotify'
 import { createLinkCode, initMachines, joinLink, machineStatus, removeLink, type MachineDeps } from './machineLink'
@@ -53,6 +53,7 @@ import { phoneThreads, type ThreadMap } from '../shared/threadsCore'
 import { CONTINUE_PROMPT } from '../shared/continueCore'
 import { loadHistory, loadRecentHistory } from './history'
 import { phoneHistory } from './phoneHistory'
+import { threadFilePiece, threadFiles } from './phoneFiles'
 import { listHooks, listPlugins, setHook, setPlugin } from './hooks'
 import { checkForUpdates, applyUpdate, startUpdater, updateState } from './updater'
 import { latestEngine, updateEngine } from './engine'
@@ -216,10 +217,12 @@ const phoneItems = (items: Awaited<ReturnType<typeof loadRecentHistory>>['items'
   if (it.kind === 'user') return [{ k: 'you', t: it.text, seen: true, ...(it.at ? { at: it.at } : {}) }]
   if (it.kind === 'assistant') return [{ k: 'claude', t: it.text, ...(it.at ? { at: it.at } : {}) }]
   if (it.kind === 'thread' || it.kind === 'agent') return [{ k: 'you', t: it.text }]
+  if (it.kind === 'show') return [{ k: 'file', t: String(it.path ?? '') }]
+  if (it.kind === 'tool' && it.name === 'mcp__orbit__show_to_user') return [] // its file is the row above
   if (it.kind === 'tool') { const i = it.input ?? {}; return [{ k: 'tool', t: `${it.name.replace(/^mcp__\w+?__/, '')} ${i.description ?? i.file_path ?? i.pattern ?? i.command ?? i.url ?? ''}`.trim().slice(0, 200) }] }
   if (it.kind === 'note' || it.kind === 'summary') return [{ k: 'note', t: it.kind === 'summary' ? 'Earlier conversation compacted' : it.text }]
   return []
-}).slice(-80).map((p) => ({ ...p, t: p.t.length > 4000 ? `${p.t.slice(0, 4000)}…` : p.t })) // well under the relay's frame limit
+}).slice(-80)
 // a message to a thread by tab or session id: a live one takes it like a window message, a closed one is resumed.
 // user: typed on the phone (it passes a paused team's hold); an automatic continue is not
 async function sendTo(id: string, text: string, user: boolean, images: { mediaType: string; data: string }[] = []): Promise<string> {
@@ -244,6 +247,14 @@ async function phoneThreadDir(id: string): Promise<string> {
   if (!dir) throw new Error('That thread is not known')
   return dir
 }
+// a thread's transcript and folder, for its files
+async function phoneTranscript(id: string): Promise<[string, string]> {
+  const l = liveThreads().find((t) => t.tabId === id || t.sessionId === id)
+  const saved = l ? undefined : (await listSessions()).find((x) => x.id === id)
+  const path = l?.sessionId ? transcriptPath(l.cwd, l.sessionId) : saved?.path
+  if (!path) throw new Error('This thread has no files yet')
+  return [path, l?.cwd ?? saved?.cwd ?? '']
+}
 const mobileDeps = () => ({
   threads: async (): Promise<PhoneThread[]> => {
     // the sidebar's sections (Watchers, Pinned, Waiting, Working, Recent), from the same pins and watcher runs
@@ -266,8 +277,8 @@ const mobileDeps = () => ({
     // a finished watcher run: say its thread is closed and what a reply costs
     const ended: PhoneItem[] = saved?.watcherRun ? [{ k: 'note', t: 'This watcher run has ended and its thread is closed. Replying reopens it: Claude reads the whole conversation again, which counts against your usage.' }] : []
     // what you wrote that Claude has not read yet (queued, or not echoed back) follows, marked not seen
-    const unread: PhoneItem[] = l ? unreadOf(l.tabId).map((t) => ({ k: 'you', t: t.length > 4000 ? `${t.slice(0, 4000)}…` : t, seen: false })) : []
-    return { title: l?.title ?? saved?.title ?? id, items: [...phoneItems(items), ...unread, ...ended], working: !!l?.busy, asks: l ? openAsks(l.tabId) : [], tasks }
+    const unread: PhoneItem[] = l ? unreadOf(l.tabId).map((t) => ({ k: 'you', t, seen: false })) : []
+    return { title: l?.title ?? saved?.title ?? id, items: fitPhoneItems([...phoneItems(items), ...unread, ...ended]), working: !!l?.busy, asks: l ? openAsks(l.tabId) : [], tasks }
   },
   send: (id: string, text: string, images?: { mediaType: string; data: string }[]) => sendTo(id, text, true, images),
   start: async (folder: string, text: string) => {
@@ -414,6 +425,8 @@ const mobileDeps = () => ({
   // it runs); git.ts takes only a folder it lists
   changes: async (id: string) => gitPanel.branchChanges(await phoneThreadDir(id)),
   diff: async (id: string, path: string, area: string) => gitPanel.fileDiff(await phoneThreadDir(id), path, area),
+  files: async (id: string) => threadFiles(...(await phoneTranscript(id))),
+  file: async (id: string, path: string, offset: number, at: number) => threadFilePiece(...(await phoneTranscript(id)), path, offset, at),
   prMerge: async (id: string, headSha: string) => gitPanel.prMerge(await phoneThreadDir(id), headSha),
   // 2.0 app: a thread now without its transcript, all running background work, stop everything, run a wake-up now,
   // and the quiet hours it shares with Orbit

@@ -1,6 +1,6 @@
 import { test } from 'vitest'
 import assert from 'node:assert/strict'
-import { guardNote, guardStep, phoneFileName, splitPhoneFiles, usageGuard, windowName, withWakes, limitedAnswer, noteActions, noteKind, oneTapAsk, phoneInbox, phoneTasks, phoneTeams, phoneWakeups, riskyChoice, type PhoneAsk } from '../../src/shared/phoneCore'
+import { fitPhoneItems, guardNote, guardStep, phoneFileName, splitPhoneFiles, usageGuard, windowName, withWakes, limitedAnswer, noteActions, noteKind, oneTapAsk, phoneInbox, phoneTasks, phoneTeams, phoneWakeups, riskyChoice, type PhoneAsk } from '../../src/shared/phoneCore'
 import type { PhoneThread } from '../../src/shared/threadsCore'
 import type { Team } from '../../src/shared/teamCore'
 
@@ -154,4 +154,14 @@ test('phone attachments: pictures as images, other files kept by a safe name', (
   assert.equal(phoneFileName('..\\..\\evil$name?.txt'), 'evil_name_.txt')
   assert.equal(phoneFileName('../x/.hidden'), 'hidden')
   assert.equal(phoneFileName(''), 'file')
+})
+
+test('fitPhoneItems: a long message reaches the phone whole; over the limit only the oldest long ones are cut', () => {
+  const long = (c: string) => ({ k: 'claude', t: c.repeat(6234) })
+  const items = [long('a'), { k: 'you', t: 'hi' }, long('b')]
+  assert.deepEqual(fitPhoneItems(items), items)
+  const cut = fitPhoneItems(items, 11_000)
+  assert.equal(cut[0].t, `${'a'.repeat(4000)}…`)
+  assert.deepEqual(cut.slice(1), items.slice(1))
+  assert.ok(JSON.stringify(cut.map((i) => i.t)).length < 11_000)
 })

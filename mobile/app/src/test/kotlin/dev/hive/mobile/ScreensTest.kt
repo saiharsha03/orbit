@@ -202,6 +202,12 @@ class ScreensTest {
         DiffScreen(changes.files[0], DiffView("@@ -12,7 +12,9 @@ def create_invoice(payment, retry_key):\n     number = next_number()\n-    return Invoice.objects.create(payment=payment, number=number)\n+    invoice, made = Invoice.objects.get_or_create(\n+        payment=payment, retry_key=retry_key, defaults={\"number\": number})\n+    return invoice", 6, 6, false))
     }
 
+    private val files = listOf(ThreadFile("C:\\w\\year.md", "year.md", 34_500, ago(6), true), ThreadFile("C:\\w\\retry report.xlsx", "retry report.xlsx", 1_200_000, ago(41), true), ThreadFile("C:\\w\\invoice.py", "invoice.py", 812, ago(183), false))
+    @Test fun files() = shot("files") { FilesScreen(files, now, saved = { if (it.name == "invoice.py") Saved(pct = 40) else null }) }
+    @Test fun file() = shot("file") { FileScreen("year.md", FileView.Markdown("## What changed\n\n- Retries no longer make a second invoice\n- The nightly sweep takes **4 minutes**, it was 11"), saved = Saved()) }
+    @Test fun fileOther() = shot("file-other") { FileScreen("retry report.xlsx", FileView.Other, saved = Saved(uri = android.net.Uri.EMPTY)) }
+    @Test fun threadFile() = shot("thread-file") { ThreadScreen(ThreadView("Payout reconciliation", listOf(Item("you", "Put it in a file"), Item("claude", "Here it is."), Item("file", "C:\\w\\retry report.xlsx"))), folder = "ledger-api") }
+
     @Test fun update() = shot("update") { UpdateOffer("4.9.0", "4.5.1") }
 
     @Test fun usage() = shot("usage") {

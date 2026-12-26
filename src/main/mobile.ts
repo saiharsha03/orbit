@@ -19,7 +19,8 @@ import type { AskQuestion } from '../shared/askCore'
 import { guardNote, guardStep, splitPhoneFiles, phoneFileName, type PhoneImage, limitedAnswer, noteActions, noteKind, phoneInbox, usageGuard, withWakes, type NoteActions, type NoteKind, type PhoneAccount, type PhoneAsk, type PhoneFail, type PhonePeek, type PhoneRunning, type PhoneTeam, type PhoneWakeup, type QuietHours } from '../shared/phoneCore'
 // seen: on your own message, whether Claude has taken it in (true) or not yet (false); absent when Orbit cannot tell
 // at: when it was sent or said (ms), for the time beside the ticks; an older app ignores it
-export type PhoneItem = { k: 'you' | 'claude' | 'tool' | 'note'; t: string; seen?: boolean; at?: number }
+// file: a file Claude showed you, t = its path (an older app shows the path)
+export type PhoneItem = { k: 'you' | 'claude' | 'tool' | 'note' | 'file'; t: string; seen?: boolean; at?: number }
 export type MobileStatus = { configured: boolean; paired: boolean; connected: boolean; error: string }
 export type Deps = {
   threads: () => Promise<PhoneThread[]>
@@ -78,6 +79,9 @@ export type Deps = {
   changes?: (id: string) => Promise<unknown>
   diff?: (id: string, path: string, area: string) => Promise<unknown>
   prMerge?: (id: string, headSha: string) => Promise<unknown>
+  // 6.6: the files a thread showed or wrote, and one of them in pieces (phoneFiles.ts: only files on that list)
+  files?: (id: string) => Promise<unknown>
+  file?: (id: string, path: string, offset: number, at: number) => Promise<unknown>
 }
 export type PhoneThreadSettings = { live: boolean; mode: string; model: string; effort: string; modes: { value: string; label: string }[]; models: { value: string; label: string }[]; efforts: string[] }
 // future: refused requests dated ahead of this computer's clock (see checkPhoneSeq)
@@ -348,7 +352,7 @@ let staleSaid = 0
 
 // ---- what the 2.0 app asks for, from the optional deps or from the ones every Orbit has ----
 // which optional requests this Orbit answers; the app hides the screens and buttons for the others
-const can = (d: Deps): string[] => ['inbox', 'running', 'stopAll', 'noteButtons', 'attach', 'watch', ...(d.settings && d.setThread ? ['threadSettings'] : []), ...(d.sendHow ? ['sendHow'] : []), ...(d.notes && d.noteSave ? ['notes'] : []), ...(d.todos ? ['todos'] : []), ...(d.watchers ? ['watchers'] : []), ...(d.workDay ? ['worklog'] : []), ...(d.threadMore ? ['threadMore'] : []), ...(d.rewind ? ['rewind'] : []), ...(d.versions ? ['versions'] : []), ...(d.stopAll ? ['pause'] : []), ...(d.runWakeNow ? ['runWake'] : []), ...(d.accounts && d.switchAccount ? ['accounts'] : []), ...(d.quietHours ? ['quiet'] : []), ...(d.changes && d.diff ? ['changes'] : []), ...(d.prMerge ? ['prMerge'] : [])]
+const can = (d: Deps): string[] => ['inbox', 'running', 'stopAll', 'noteButtons', 'attach', 'watch', ...(d.settings && d.setThread ? ['threadSettings'] : []), ...(d.sendHow ? ['sendHow'] : []), ...(d.notes && d.noteSave ? ['notes'] : []), ...(d.todos ? ['todos'] : []), ...(d.watchers ? ['watchers'] : []), ...(d.workDay ? ['worklog'] : []), ...(d.threadMore ? ['threadMore'] : []), ...(d.rewind ? ['rewind'] : []), ...(d.versions ? ['versions'] : []), ...(d.stopAll ? ['pause'] : []), ...(d.runWakeNow ? ['runWake'] : []), ...(d.accounts && d.switchAccount ? ['accounts'] : []), ...(d.quietHours ? ['quiet'] : []), ...(d.changes && d.diff ? ['changes'] : []), ...(d.prMerge ? ['prMerge'] : []), ...(d.files && d.file ? ['files'] : [])]
 
 async function peekThread(d: Deps, id: string): Promise<PhonePeek | null> {
   if (d.peek) return d.peek(id)
@@ -544,6 +548,9 @@ export async function phoneRequest(deps: Deps, m: Record<string, unknown>, limit
       // 3.2: review a thread's changes and merge its pull request
       case 'changes': return deps.changes ? reply({ changes: await deps.changes(id) }) : reply({ error: 'unknown request changes' })
       case 'diff': return deps.diff ? reply({ diff: await deps.diff(id, String(m.path ?? ''), String(m.area ?? '')) }) : reply({ error: 'unknown request diff' })
+      // 6.6: a thread's files, and one of them in pieces
+      case 'files': return deps.files ? reply({ files: await deps.files(id) }) : reply({ error: 'unknown request files' })
+      case 'file': return deps.file ? reply({ file: await deps.file(id, String(m.path ?? ''), Number(m.offset ?? 0), Number(m.at ?? 0)) }) : reply({ error: 'unknown request file' })
       case 'prMerge': {
         if (!deps.prMerge) return reply({ error: 'unknown request prMerge' })
         const d = deps
